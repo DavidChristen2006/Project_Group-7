@@ -333,7 +333,18 @@ def verify_multiplier(
     call: pd.Series,
     multiplier: int,
 ) -> bool:
-    """Check reported option sizes for both contracts."""
+    """Check that both option contracts report the expected size.
+
+    Args:
+        put: Quote data of the put contract.
+        call: Quote data of the call contract.
+        multiplier: Expected contract size (e.g. 100 shares).
+
+    Returns:
+        ``True`` only if each contract reports ``ContractSize`` and/or
+        ``ContractMultiplier`` and every reported value equals
+        ``multiplier``. ``False`` if a size is missing or differs.
+    """
 
     for leg in (put, call):
 
@@ -380,9 +391,31 @@ def get_snapshot(
     fee: float,
     assume_standard_contracts: bool,
 ) -> dict:
-    """Fetch stock price and attempt direct-stock option hedges.
+    """Fetch the stock price and try to find a direct option hedge.
 
-    Missing direct options do not prevent ETF cross-hedging.
+    Opens and closes an LSEG session. Direct options are skipped (reason
+    stored in ``meta["direct_option_issue"]``) if only a closing price is
+    available, fewer than 100 shares are held, or no suitable put/call pair
+    is found. ETF cross-hedging stays possible in all these cases.
+
+    Args:
+        ric: LSEG instrument code of the stock.
+        shares: Number of shares owned.
+        sessions: Hedge duration in NYSE trading sessions.
+        spread: Maximum bid/ask spread of options as a fraction (0.10 = 10 %).
+        fee: Opening fee per option contract.
+        assume_standard_contracts: Accept a 100-share multiplier even if
+            the data does not report it.
+
+    Returns:
+        Dict with ``inputs`` (``HedgeInputs``, or ``StockOnlyInputs`` without
+        options), ``meta`` (quote sources, timestamps, selected contracts,
+        limitations), ``table`` (expiration scenarios, empty without options),
+        ``liquid_options`` (candidate quotes) and ``has_direct_options``.
+
+    Raises:
+        Exception: Errors from the stock price retrieval are not caught.
+            Option retrieval errors are stored in ``meta`` instead.
     """
 
     import lseg.data as ld
