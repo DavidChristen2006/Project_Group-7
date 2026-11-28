@@ -680,7 +680,19 @@ def render_payoff_chart(
     upper: float,
     key: str,
 ) -> None:
-    """Dynamic scenario slider and payoff display."""
+    """Show payoff curves with a scenario slider and a P&L table.
+
+    The slider position is clamped to ``[-100, upper]`` so that a changed
+    axis maximum cannot leave it out of range. P&L values at the slider
+    position are linearly interpolated from the curves.
+
+    Args:
+        curves: One column ``x_name`` (move in %) plus one P&L column per
+            strategy.
+        x_name: Name of the x-axis column.
+        upper: Maximum x value shown (in %).
+        key: Unique prefix for the Streamlit widget keys.
+    """
 
     slider_key = f"{key}_cursor"
 
