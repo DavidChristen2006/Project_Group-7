@@ -798,6 +798,7 @@ def render_direct_options(
         Payoffs refer to option expiration. If options are unavailable, the
         unhedged underlying payoff curve remains visible.
     """
+    
     inputs = result["inputs"]
     meta = result["meta"]
 
