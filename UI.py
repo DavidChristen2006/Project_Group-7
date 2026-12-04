@@ -422,12 +422,13 @@ def render_consumer_ui(engine) -> None:
                      "available" if result.get("has_direct_options") else "unavailable"))
             st.write("ML guidance: "+("files detected" if have_hedge_models() else "files not loaded"))
             with st.expander("What is a hedge?"):
-                st.write("A hedge adds a position intended to offset some losses. It can cost money, limit gains, and introduce new risks.")
+                st.write("A hedge is a risk management strategy to offset some losses. It is like an insurance for the portfolio.")
             with st.expander("Explain the terms"):
-                st.markdown("**Put:** an option that can pay out when prices fall.\n\n"
-                    "**Collar:** a put combined with a sold call; it limits downside and upside on covered shares.\n\n"
-                    "**ETF:** a fund holding a basket of assets. A cross hedge uses a related fund rather than the stock itself.\n\n"
-                    "**Tail loss / CVaR:** the average loss in the worst historical outcomes at the stated threshold.")
+                st.markdown("**Put:** an option that gives the right to sell a set amount of an asset at a specific price (strike price) until the expiration date. A put option can pay off if prices fall. \n\n"
+                    "**Call:** an option that gives the right to buy a set amount of an asset at a specific price (strike price) until the expiration date. A call option can pay off if prices rise. \n\n"
+                    "**Collar:** a strategy where put options are bought and call options are sold. It limits downside (put option) and upside (call option) on the covered asset.\n\n"
+                    "**ETF:** a fund holding a basket of assets. A cross hedge uses a correlated but not identical hedging instrument like an ETF.\n\n"
+                    "**Tail loss / CVaR:** The average loss in the worst outcomes beyond a given confidence threshold.")
             st.caption("Academic research. No orders are placed.")
         return page
 
