@@ -1,0 +1,103 @@
+DECLARATION OF AI USE
+=====================
+
+1. PURPOSE AND GENERAL EXTENT OF AI USE
+---------------------------------------
+
+OpenAI's ChatGPT was used throughout the development of this project as a
+research, programming, analytical and documentation assistant. Its 
+contribution was substantial, particularly in the technical implementation 
+of the Python application. AI assistance extended beyond spelling correction, 
+language editing and isolated programming questions: it included the generation,
+revision and refactoring of complete code blocks and entire Python modules and
+test scripts.
+
+The project was developed through an iterative interaction between the
+project team and the AI assistant. Project requirements, implementation
+requests, feedback, execution results and error messages were provided to
+the assistant, which proposed methods, generated code and suggested
+revisions.
+
+2. AREAS OF AI ASSISTANCE
+-------------------------
+
+2.1 Project concept and architecture
+Extent: Low
+
+AI assisted with translating the intended hedging application into a
+technical architecture, structuring the project into modules, establishing
+a development roadmap and designing the research and application workflow.
+The proposed architecture covered data acquisition, preprocessing, option
+analytics, historical research, machine learning and the user interface.
+
+2.2 Literature review and financial methodology
+Extent: Moderate
+
+The AI was given research papers and was used to help explain and interpret 
+financial and academic concepts relevant to the project. 
+
+2.3 Data acquisition and preprocessing
+Extent: Extensive
+
+AI assisted in writing and revising Python code for retrieving market data
+through LSEG Workspace / the LSEG Data Library, discovering historical
+option instruments, screening eligible observations, managing cached data,
+preprocessing datasets and constructing historical hedging opportunities.
+It also assisted with handling missing or inconsistent observations,
+checking data coverage and resolving data retrieval errors.
+
+2.4 Financial calculations and hedging methodology
+Extent: Extensive
+
+AI assisted with the design and implementation of financial calculations,
+including option valuation and implied-volatility calibration, hedging
+scenarios, hedging costs, risk measures and the comparison of potential
+hedging strategies. It also helped translate mathematical concepts into
+Python functions and identify potential numerical or methodological issues.
+
+2.5 Machine learning and historical research
+Extent: Extensive
+
+AI assisted with feature and target construction, the implementation of
+machine learning training and evaluation routines, chronological data
+splits, model comparisons and the interpretation of validation and test
+results. Models considered during development included linear regression,
+regularised regression (Ridge, Lasso and Elastic Net), principal component
+regression (PCR), partial least squares (PLS), Random Forest, histogram-
+based gradient boosting and XGBoost.
+
+AI developed the code and procedures used to compare model performance
+and to incorporate the selected model into the application. The trained
+models and numerical results are distinct from the generative AI assistant:
+they are produced by the project's computational workflow, rather than by
+ChatGPT directly generating investment predictions.
+
+2.6 Application development and user interface
+Extent: Extensive
+
+AI generated and revised substantial portions of the Python and Streamlit
+implementation, including functions, modules, input handling, result
+presentation, visualisations and the historical machine learning research
+interface. It also assisted in simplifying the main user workflow and
+separating advanced research diagnostics from the basic interface.
+
+2.7 Testing, debugging and code quality
+Extent: Extensive
+
+AI assisted with interpreting tracebacks and execution logs, identifying
+possible causes of errors, generating unit tests and proposing corrections.
+It also helped with code organisation, refactoring, docstrings, dependency
+management, Git/Git LFS workflows and reproducibility-related issues.
+
+AI-generated code did sometimes require editing by the porject team due to
+inconsistencies like function names and methods. It appears that perhaps, due
+to the size of the project, the AI forgot what was done or started hallucinating
+code that did not (yet) exist in the project, which caused errors. 
+
+2.8 Written documentation and presentation materials
+Extent: Moderate (to be confirmed for the final submission)
+
+AI was used to write the explanations of the application, the research
+workflow, the training and evaluation of models, and technical code
+documentation. This declaration itself was prepared with AI assistance.
+
