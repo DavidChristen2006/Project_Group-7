@@ -428,7 +428,7 @@ def render_consumer_ui(engine) -> None:
                     "**Call:** an option that gives the right to buy a set amount of an asset at a specific price (strike price) until the expiration date. A call option can pay off if prices rise. \n\n"
                     "**Collar:** a strategy where put options are bought and call options are sold. It limits downside (put option) and upside (call option) on the covered asset.\n\n"
                     "**ETF:** a fund holding a basket of assets. A cross hedge uses a correlated but not identical hedging instrument like an ETF.\n\n"
-                    "**Tail loss / CVaR:** The average loss in the worst outcomes beyond a given confidence threshold.")
+                    "**Tail loss / CVaR:** the average loss in the worst outcomes beyond a given confidence threshold.")
             st.caption("Academic research. No orders are placed.")
         return page
 
