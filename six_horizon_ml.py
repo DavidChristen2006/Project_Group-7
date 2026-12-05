@@ -7,9 +7,6 @@ unhedged; a decision rule then picks one strategy or No Hedge per opportunity.
 Models are selected on chronological validation data, the held-out test
 results are exploratory. ``render_recommendation`` shows the recommendation for
 a live stock snapshot in Streamlit. Research only; no orders are placed.
-
-Usage:
-    py six_horizon_ml.py --train
 """
 
 from __future__ import annotations
