@@ -1,8 +1,12 @@
 
 """Train nine pooled stock-risk models on six historical hedge horizons.
 
-Reuses existing point-in-time features and SQLite equity labels.
-No LSEG calls during training. No historical option returns invented.
+Reuses existing point-in-time features and SQLite equity labels to forecast
+final return, maximum drawdown and worst return of a stock. No LSEG calls
+during training; ``live_features`` fetches recent prices for live forecasts.
+No historical option returns are invented. Results and models are written to
+``data/processed/ml_experiments/broad_equity_six_horizon_v1``.
+
 
 Usage:
     py broad_equity_six_horizon.py --train
