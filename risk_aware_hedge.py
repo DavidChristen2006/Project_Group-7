@@ -57,11 +57,15 @@ def price_history(conn, ric):
     """Perform the price history operation for this research workflow.
 
     Args:
-        conn: Input to the price_history operation.
-        ric: Input to the price_history operation.
+       conn: Open ``sqlite3`` connection to the research store.
+        ric: LSEG instrument code.
 
     Returns:
-        Computed result or status for the caller.
+        Float series of closes indexed by normalised date, ascending; empty
+        if the instrument has no rows.
+        
+    Raises:
+        ValueError: If a date is invalid or an adjusted close is duplicated.
     """
     frame = pd.read_sql_query(
         "SELECT date, close FROM prices "
