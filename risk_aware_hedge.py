@@ -25,12 +25,14 @@ from data_pipeline.build_equity_features import calculate_window
 
 ROOT = Path(__file__).resolve().parent
 
+# Research store with adjusted daily closes (table ``prices``).
 DB = (
     ROOT
     / "data/processed/unified_research_store_v1/"
     "master_research.sqlite"
 )
 
+# Output directory: models per version, validation tables and manifest.
 OUT = (
     ROOT
     / "data/processed/ml_experiments/"
@@ -50,6 +52,7 @@ RISK_FEATURES = (
     "realized_vol_252d",
 )
 
+# Inputs of the risk-aware models: base features plus risk features.
 EXTENDED_FEATURES = list(base.FEATURES) + list(RISK_FEATURES)
 
 
