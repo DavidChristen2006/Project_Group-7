@@ -1,5 +1,16 @@
+"""Six-horizon, nine-model fixed-hedge ML research and Streamlit interface.
 
-"""Six-horizon, nine-model fixed-hedge ML research and Streamlit interface."""
+Trains nine multi-output regression models on completed historical
+option-hedge candidates for six hedge horizons. For every candidate the models
+predict the return improvement and the drawdown improvement relative to being
+unhedged; a decision rule then picks one strategy or No Hedge per opportunity.
+Models are selected on chronological validation data, the held-out test
+results are exploratory. ``render_recommendation`` shows the recommendation for
+a live stock snapshot in Streamlit. Research only; no orders are placed.
+
+Usage:
+    py six_horizon_ml.py --train
+"""
 
 from __future__ import annotations
 
@@ -21,6 +32,7 @@ from train_nine_candidate_models import (
 
 ROOT = Path(__file__).resolve().parent
 
+# Parquet file with completed, research-eligible historical hedge candidates.
 SOURCE = (
     ROOT
     / "data/processed/ml_datasets/"
@@ -28,41 +40,77 @@ SOURCE = (
     "research_eligible_candidates.parquet"
 )
 
+# Output directory for models, result tables and manifest.
 OUTPUT = (
     ROOT / "data/processed/ml_experiments/"
     "six_horizon_final"
 )
 
+# Hedge horizons (NYSE sessions) for which models are trained.
 ANCHORS = (21, 42, 63, 84, 126, 252)
 
+# Names of the nine models defined by ``model_factory``.
 MODEL_NAMES = tuple(model_factory(seed=42))
 
+# Weight of the drawdown improvement in the utility per risk appetite:
+# utility = return improvement + weight * drawdown improvement.
 RISKS = {
     "Low": 1.5,
     "Balanced": 0.5,
     "High": 0.0,
 }
 
+# Model inputs: the earlier candidate features plus the hedge horizon.
 FEATURES = list(OLD_FEATURES) + [
     "Hedge Horizon Days"
 ]
 
+# Targets: improvement in return and in maximum drawdown versus unhedged.
 LABELS = [
     "Hedge Improvement",
     "Drawdown Improvement",
 ]
 
+# Columns identifying one hedge decision (stock, date and horizon).
 EVENT = [
     "Underlying RIC",
     "Decision Date",
     "Hedge Horizon Days",
 ]
 
+# Columns identifying one candidate within a decision.
 IDENTITY = EVENT + ["Candidate ID"]
 
 
 def prepare(frame: pd.DataFrame) -> pd.DataFrame:
-    """Validate completed historical candidates."""
+    """Validate and clean completed historical hedge candidates.
+
+    Checks the required columns, candidate keys, outcome timing, horizons,
+    complete hedge paths, verification and eligibility flags, option root
+    identity, spot prices and the validity of labels and features. If the
+    columns exist, it also checks that the stored improvements reconcile with
+    the final returns and drawdowns. Adds each option leg as a fraction of the
+    spot price (``<leg> Pct``).
+
+    Args:
+        frame: Historical candidates, one row per candidate.
+
+    Returns:
+        Cleaned copy sorted by ``IDENTITY`` with numeric features, ``Strategy``
+        as text and finite labels.
+
+    Raises:
+        ValueError: If a required column is missing, keys are missing or
+            duplicated, an outcome date does not follow its decision date, a
+            horizon is not in ``ANCHORS``, a hedge path is incomplete, a row is
+            provisional, unverified or ineligible, option roots are explicitly
+            unverified, outcomes conflict within a decision, spot prices are
+            invalid, labels or features are not finite, or labels do not
+            reconcile.
+
+    Notes:
+        Missing short-leg bids and other missing numeric features are set to 0.
+    """
 
     required = (
         set(
@@ -310,7 +358,16 @@ def prepare(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def nine_estimators():
-    """Reuse the existing nine model specifications."""
+    """Create the nine models as multi-output regressors that use the horizon.
+
+    Takes the model pipelines from ``model_factory(seed=42)``, adds
+    ``Hedge Horizon Days`` to the numeric columns of each pipeline's
+    ``features`` step and wraps each pipeline in ``MultiOutputRegressor``, so
+    one model predicts both labels.
+
+    Returns:
+        Dict mapping model name to an unfitted ``MultiOutputRegressor``.
+    """
 
     models = model_factory(seed=42)
 
@@ -339,7 +396,26 @@ def nine_estimators():
 
 
 def split_history(df):
-    """Chronological, outcome-matured evaluation."""
+    """Split candidates chronologically into train, validation and test sets.
+
+    Validation starts at the 60 % point and the test at the 80 % point of the
+    sorted distinct decision dates. Rows whose outcome falls on or after the
+    start of the next period are purged, so no outcome is used before it is
+    known.
+
+    Args:
+        df: Output of ``prepare``.
+
+    Returns:
+        Tuple ``(train, validation, train_before_test, test, validation_start,
+        test_start)``. ``train_before_test`` holds everything decided and
+        matured before the test start and is used to fit the models scored on
+        the test set. The two start dates are ISO date strings.
+
+    Raises:
+        ValueError: If fewer than 12 distinct decision dates exist or a
+            partition is empty.
+    """
 
     dates = sorted(
         pd.Timestamp(x)
@@ -403,7 +479,27 @@ def split_history(df):
 
 
 def decisions(frame, predictions, risk_weight):
-    """Select one strategy or No Hedge per opportunity."""
+    """Choose one strategy or No Hedge per decision from model predictions.
+
+    For each decision (stock, date and horizon), takes the candidate with the
+    highest predicted utility (return improvement plus ``risk_weight`` times
+    drawdown improvement; ties by candidate ID). If that utility is not
+    positive, the decision is No Hedge with realised effects of 0.
+
+    Args:
+        frame: Candidates with ``IDENTITY``, ``LABELS`` and ``Strategy``.
+        predictions: Predicted labels of shape ``(len(frame), 2)``, aligned
+            with ``frame``.
+        risk_weight: Weight of the drawdown improvement (see ``RISKS``).
+
+    Returns:
+        DataFrame with one row per decision: stock, decision date (text),
+        horizon, chosen strategy, and realised utility, return improvement and
+        drawdown improvement (0 for No Hedge).
+
+    Raises:
+        ValueError: If the predictions have the wrong shape or are not finite.
+    """
 
     if (
         predictions.shape != (len(frame), 2)
@@ -472,7 +568,22 @@ def decisions(frame, predictions, risk_weight):
 
 
 def evaluate(train, evaluation):
-    """Evaluate all nine models at independent decisions."""
+    """Fit the nine models and score their decisions on new opportunities.
+
+    Args:
+        train: Training frame.
+        evaluation: Frame to score.
+
+    Returns:
+        DataFrame with one row per model, risk appetite and horizon (each
+        anchor and the pooled ``"ALL"``; empty combinations are skipped):
+        number of opportunities and stocks, mean realised utility, mean return
+        and drawdown improvement, and hedge frequency (share of decisions that
+        are not No Hedge).
+
+    Notes:
+        Prints progress for each model.
+    """
 
     report = []
 
@@ -545,7 +656,37 @@ def evaluate(train, evaluation):
 
 
 def train():
-    """Train, validate, test and export the nine models."""
+    """Train, validate, test and export the nine models.
+
+    Steps:
+        1. Load and validate the historical candidates, print the coverage per
+           horizon and require completed outcomes for every horizon in
+           ``ANCHORS``.
+        2. Split chronologically and score all models on the validation set.
+        3. Per risk appetite, choose the best pooled model and, per horizon,
+           the best model with at least 8 decisions and 2 stocks (otherwise
+           the pooled best). Ranking: mean utility, then mean return
+           improvement, then model name.
+        4. Score all models on the test set (exploratory, not used for
+           selection).
+        5. Refit all nine models on all candidates and save them.
+
+    Writes one ``.joblib`` file per model, ``validation_models.csv``,
+    ``test_models.csv``, ``horizon_coverage.csv`` and ``manifest.json`` to
+    ``OUTPUT``, overwriting existing files.
+
+    Returns:
+        None.
+
+    Raises:
+        FileNotFoundError: If ``SOURCE`` is missing.
+        ValueError: If a horizon has no completed outcomes, or from ``prepare``
+            and ``split_history``.
+
+    Notes:
+        The saved final models also use the test period, so the test scores do
+        not describe them.
+    """
 
     if not SOURCE.is_file():
         raise FileNotFoundError(
@@ -787,19 +928,50 @@ def train():
 
 @lru_cache(maxsize=18)
 def _trusted_model(filename):
-    """Handle the internal trusted model step.
+    """Load a saved model file (cached).
 
     Args:
-        filename: Input to the _trusted_model operation.
+        filename: Path of a ``.joblib`` file written by ``train``.
 
     Returns:
-        Computed result or status for the caller.
+        The fitted model.
+
+    Notes:
+        Load only files created by this project's trainer; ``joblib`` can run
+        code from untrusted files. Up to 18 models are cached; call
+        ``_trusted_model.cache_clear()`` after retraining in a running process.
     """
     return joblib.load(filename)
 
 
 def infer(snapshot, appetite):
-    """Generate the nine current hedge recommendations."""
+    """Generate the nine models' current hedge recommendations for a snapshot.
+
+    Builds live option candidates for the shares covered by full 100-share
+    lots, sets the horizon to the requested one limited to the trained range
+    (21-252 sessions), predicts the return and drawdown improvement with each
+    saved model and picks per model the candidate with the highest utility, or
+    No Hedge if no utility is positive. Forecasts are scaled by the covered
+    fraction of the shares.
+
+    Args:
+        snapshot: Result of ``get_snapshot`` (uses ``inputs.shares`` and
+            ``meta["research_horizon_sessions"]``).
+        appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
+
+    Returns:
+        Tuple ``(candidates, ranking, manifest, requested, effective)``: the
+        live candidates with the horizon column, one row per model (``Model``,
+        ``Strategy``, ``Candidate ID`` or ``"NO_HEDGE"``, and the forecasts in
+        percentage points), the saved manifest, and the requested and used
+        horizon.
+
+    Raises:
+        FileNotFoundError: If the saved manifest is missing.
+        ValueError: If the appetite is unknown, the feature schema differs from
+            the manifest, fewer than 100 shares are held, a model file lies
+            outside ``OUTPUT`` or a model returns invalid predictions.
+    """
 
     from data_pipeline.live_research_candidate_ml import (
         make_live_candidates,
@@ -954,7 +1126,35 @@ def infer(snapshot, appetite):
 
 
 def render_recommendation(snapshot, appetite):
-    """Default ML hedge policy and optional comparison; expiry payoffs only."""
+    """Show the ML hedge recommendation for a live snapshot in Streamlit.
+
+    Takes the nine models' choices from ``infer`` and uses the model that won
+    the validation for ``appetite`` at the nearest anchor horizon (the pooled
+    winner if that horizon has fewer than 8 decisions or 2 stocks of
+    validation evidence). If that model's mean validation utility is not
+    positive, the default recommendation is No Hedge (conservative veto) and
+    the model's own proposal is shown separately. Also shows the evidence,
+    warnings for non-anchor horizons and partly covered positions, effect
+    metrics, contract details and expiry payoff scenarios of the chosen
+    option strategy, a comparison of all nine models and the saved validation
+    and held-out tables.
+
+    Args:
+        snapshot: Result of ``get_snapshot``.
+        appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
+
+    Returns:
+        None: Renders widgets. If ``infer`` fails, a warning is shown and the
+        function returns.
+
+    Raises:
+        FileNotFoundError: If ``validation_models.csv`` is missing.
+
+    Notes:
+        Payoffs apply at option expiry, which can differ from the requested
+        end date. Effects are model estimates, not guaranteed returns.
+        Research only.
+    """
     import streamlit as st
     from data_pipeline.live_research_candidate_ml import (
         compare_recommendations,
