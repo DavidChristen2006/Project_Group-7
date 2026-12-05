@@ -86,10 +86,23 @@ KEY = [
 
 
 def read_data():
-    """Load data from stored research artifacts.
+    """Load, validate and join the training data for all six horizons.
+
+    Combines point-in-time features (Parquet) with forward labels (SQLite,
+    read-only). Keeps verified-membership rows, drops label windows that
+    contain a corporate action or split of the same stock, and keeps only
+    observations with finite, plausible targets. Missing feature values are
+    left for the models' imputers.
 
     Returns:
-        Computed result or status for the caller.
+        DataFrame sorted by ``KEY`` with one row per stock, decision date and
+        horizon: outcome date, ``FEATURES`` and ``TARGETS``.
+
+    Raises:
+        FileNotFoundError: If the SQLite store or the feature file is missing.
+        ValueError: If keys are duplicated, features use future information,
+            outcome dates are invalid, no valid labels remain, fewer than
+            three stocks remain, or an anchor horizon is missing.
     """
     if not DB.is_file():
         raise FileNotFoundError(DB)
