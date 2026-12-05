@@ -310,12 +310,21 @@ def read_data():
 
 def chronological_split(data):
     """Perform the chronological split operation for this research workflow.
+    
+    Validation starts at the 60 % and test at the 80 % point of the distinct
+    decision dates. Observations whose outcome window reaches into a later
+    period are purged, so no label is used before it is known.
+
 
     Args:
         data: Input to the chronological_split operation.
 
     Returns:
         Computed result or status for the caller.
+        
+    Raises:
+        ValueError: If fewer than 15 decision dates exist or a part is empty
+            after purging.
     """
     dates = sorted(
         data["Decision Date"].unique()
@@ -405,6 +414,9 @@ def checked_predict(model, x):
 
     Returns:
         Computed result or status for the caller.
+        
+    Raises:
+        ValueError: If the shape is wrong or a value is not finite.
     """
     prediction = np.asarray(
         model.predict(x),
@@ -430,7 +442,7 @@ def risk_score(
     scales,
     weights,
 ):
-    """Perform the risk score operation for this research workflow.
+    """Compute the weighted, scale-normalised mean absolute error.
 
     Args:
         actual: Input to the risk_score operation.
@@ -439,7 +451,7 @@ def risk_score(
         weights: Input to the risk_score operation.
 
     Returns:
-        Computed result or status for the caller.
+        Computed result or status for the caller as a float.
     """
     errors = (
         np.abs(actual - predicted)
@@ -462,7 +474,7 @@ def score_rows(
     model_name,
     sample,
 ):
-    """Perform the score rows operation for this research workflow.
+    """Build score records per risk appetite and horizon.
 
     Args:
         actual: Input to the score_rows operation.
@@ -533,7 +545,29 @@ def score_rows(
 
 
 def train():
-    """Perform the train operation for this research workflow.
+    """Train, validate and save the nine stock-risk models.
+
+    Steps:
+        1. Load the data and print the coverage per horizon.
+        2. Split chronologically; the target scales are the training standard
+           deviations (at least 0.01).
+        3. Fit every model on the training set and score it on validation.
+           The best model per risk appetite has the lowest pooled
+           ``weighted_normalized_MAE`` (ties broken by model name).
+        4. Fit the selected models on ``pretest`` and score them on the test
+           set. These results are exploratory and not used for selection.
+        5. Refit all nine models on the full data and save them.
+
+    Writes ``coverage.csv``, ``validation.csv``, ``exploratory_test.csv``,
+    one ``<model>.joblib`` per model and ``manifest.json`` to ``OUT``,
+    overwriting existing files.
+
+    Returns:
+        None.
+
+    Notes:
+        The saved final models also use the test period, so the exploratory
+        test scores do not describe them.
     """
     from sklearn.multioutput import MultiOutputRegressor
 
@@ -812,7 +846,21 @@ def live_features(
     ric,
     decision_date,
 ):
-    """Recreate prior-session features from fresh adjusted data."""
+    """Compute the model features for a stock from fresh LSEG data.
+
+    Args:
+        ric: LSEG instrument code of the stock.
+        decision_date: Date of the decision; this date and later are excluded.
+
+    Returns:
+        Tuple ``(features, last_close)``: a dict with all ``PRIOR_FEATURES``
+        (without the horizon) and the date of the latest close used (ISO text).
+
+    Raises:
+        ValueError: If closes are duplicated, fewer than 253 complete prior
+            sessions exist, the latest close is more than 7 days old, or a
+            feature is not finite.
+    """
 
     import lseg.data as ld
 
@@ -956,14 +1004,21 @@ def forecast(
     snapshot,
     appetite="Balanced",
 ):
-    """Perform the forecast operation for this research workflow.
+    """Perform the forecast operation for this research workflow with all nine saved models.
 
     Args:
         snapshot: Input to the forecast operation.
-        appetite: Input to the forecast operation.
+        appetite: Input to the forecast operation. ("low", "balanced", "high")
 
     Returns:
-        Computed result or status for the caller.
+        Tuple ``(table, manifest, requested, effective, prior_date)``:
+        one row per model (``Model``, ``Key`` and three prediction columns in
+        %), the saved manifest, the requested and used horizon, and the date
+        of the latest close used.
+
+    Raises:
+        ValueError: If the feature schema differs from the manifest, the risk
+            appetite is invalid, or ``live_features`` fails.
     """
     manifest = json.loads(
         (
@@ -1068,11 +1123,17 @@ def render_stock_risk(
     snapshot,
     appetite="Balanced",
 ):
-    """Display stock risk in the user interface.
+    """Display stock risk in the user interface (Streamlit).
 
     Args:
-        snapshot: Input to the render_stock_risk operation.
-        appetite: Input to the render_stock_risk operation.
+         snapshot: Result of ``get_snapshot``.
+        appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
+        
+    Returns:
+        None. Renders widgets. Forecast errors are shown as a warning.
+    
+    Notes:
+        The forecasts describe stock risk, not option-hedge P&L.
     """
     import streamlit as st
 
@@ -1214,7 +1275,13 @@ def render_stock_risk(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Parse the command line and start training.
+
+    Returns:
+        None.
+
+    Raises:
+        SystemExit: If ``--train`` is not given.
     """
     parser = argparse.ArgumentParser(
         description=__doc__,
