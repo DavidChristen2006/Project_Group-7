@@ -1,8 +1,19 @@
-"""Plotly charts for hedge and ML datasets; no live data requests.
+"""Compare recorded ML results, sorted by the chosen metric.
 
-These plotting functions only display already-computed results. They never
-change risk estimates, model rankings or financial policy decisions.
-"""
+    Non-numeric or missing metric values are dropped before plotting.
+
+    Args:
+        table: Evaluation results with a model-name column and the metric.
+        metric: Numeric metric to display (ascending order).
+        title: Chart title describing split and metric.
+        name_col: Column identifying evaluated models.
+
+    Returns:
+        Interactive horizontal bar chart.
+
+    Raises:
+        ValueError: If ``name_col`` or ``metric`` is missing from ``table``.
+    """
 
 from __future__ import annotations
 
