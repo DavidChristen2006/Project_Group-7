@@ -97,8 +97,22 @@ def price_history(conn, ric):
 
 
 def attach_prior_risk_features(candidates):
-    """Use prices strictly before historical hedge decisions."""
+    """Add market-risk features that were known before each hedge decision.
 
+    Args:
+        candidates: Historical hedge candidates with ``Underlying RIC`` and
+            ``Decision Date``.
+
+    Returns:
+        ``candidates`` joined with the ``RISK_FEATURES`` columns (inner join,
+        rows without features are removed).
+
+    Raises:
+        FileNotFoundError: If the research store is missing.
+        ValueError: If the SPY.P history is too short or not ascending, no
+            decision has features, feature keys are duplicated, or fewer than
+            12 opportunities remain.
+    """
     if not DB.exists():
         raise FileNotFoundError(DB)
 
@@ -241,8 +255,21 @@ def attach_prior_risk_features(candidates):
 
 
 def estimators(enhanced):
-    """Reuse the original nine model specifications."""
+    """Return the nine original models, optionally widened for risk features.
 
+    Args:
+        enhanced: If True, ``RISK_FEATURES`` are appended to the numeric
+            columns of each model's preprocessing step. If False, the models
+            are returned unchanged.
+
+    Returns:
+        Dict mapping model name to an unfitted estimator (from
+        ``base.nine_estimators``).
+
+    Notes:
+        Expects each model to wrap a pipeline with a ``features`` step that
+        contains a ``numeric`` transformer.
+    """
     models = base.nine_estimators()
 
     if enhanced:
