@@ -89,7 +89,7 @@ possible causes of errors, generating unit tests and proposing corrections.
 It also helped with code organisation, refactoring, docstrings, dependency
 management, Git/Git LFS workflows and reproducibility-related issues.
 
-AI-generated code did sometimes require editing by the porject team due to
+AI-generated code did sometimes require editing by the project team due to
 inconsistencies like function names and methods. It appears that perhaps, due
 to the size of the project, the AI forgot what was done or started hallucinating
 code that did not (yet) exist in the project, which caused errors. 
