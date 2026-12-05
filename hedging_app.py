@@ -1295,11 +1295,17 @@ def evaluate_cross_hedge(
 def render_cross_options(
     cross: dict,
 ) -> None:
+    """Show ETF option cross hedges for the selected stress scenario.
 
-    """Display cross options in the user interface.
+    Displays the scenario table, option-only risk limits, contract details
+    and a CSV download. If no ETF options were evaluated, shows the reason
+    (``option_issue``) instead.
 
     Args:
-        cross: Input to the render_cross_options operation.
+        cross: Result of ``evaluate_cross_hedge``.
+
+    Returns:
+        None: Renders Streamlit widgets.
     """
     selected = cross.get(
         "option_selected"
