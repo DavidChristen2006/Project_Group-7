@@ -32,40 +32,48 @@ from data_pipeline.build_equity_features import calculate_window
 
 ROOT = Path(__file__).resolve().parent
 
+# SQLite research store: forward labels and corporate-action/split reviews.
 DB = (
     ROOT
     / "data/processed/unified_research_store_v1"
     / "master_research.sqlite"
 )
 
+# Parquet file with point-in-time equity features (no look-ahead).
 FEATURE_FILE = (
     ROOT
     / "data/processed/research_features/equity_features_v1"
     / "point_in_time_equity_features.parquet"
 )
 
+# Output directory for models, result tables and manifest.
 OUT = (
     ROOT
     / "data/processed/ml_experiments"
     / "broad_equity_six_horizon_v1"
 )
 
+# Hedge horizons in NYSE trading sessions on which the models are trained.
 ANCHORS = (21, 42, 63, 84, 126, 252)
 
+# Model inputs: prior-session risk features plus the hedge horizon.
 FEATURES = list(PRIOR_FEATURES) + ["Hedge Horizon Days"]
 
+# Predicted values: final return, maximum drawdown, worst return.
 TARGETS = [
     "final_return",
     "maximum_drawdown",
     "worst_return",
 ]
 
+# Weights of the three targets in the risk score, per risk appetite.
 WEIGHTS = {
     "Low": (0.20, 0.40, 0.40),
     "Balanced": (0.34, 0.33, 0.33),
     "High": (0.60, 0.20, 0.20),
 }
 
+# Model key -> display name; also selects which of the suite's models are used.
 DISPLAY = {
     "ols": "OLS",
     "ridge": "Ridge",
@@ -78,6 +86,7 @@ DISPLAY = {
     "xgboost": "XGBoost",
 }
 
+# Columns that identify one observation.
 KEY = [
     "Underlying RIC",
     "Decision Date",
