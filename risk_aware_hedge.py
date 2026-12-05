@@ -298,15 +298,19 @@ def estimators(enhanced):
 
 
 def predict(model, frame, enhanced):
-    """Perform the predict operation for this research workflow.
+    """Predict the two hedge targets for every candidate row.
 
     Args:
-        model: Input to the predict operation.
-        frame: Input to the predict operation.
-        enhanced: Input to the predict operation.
+        model: Fitted model.
+        frame: Candidates containing the required feature columns.
+        enhanced: If True, use ``EXTENDED_FEATURES``, else ``base.FEATURES``.
 
     Returns:
-        Computed result or status for the caller.
+        Float array of shape ``(len(frame), 2)``: predicted return effect and
+        drawdown effect (columns 0 and 1) relative to No Hedge.
+
+    Raises:
+        ValueError: If the shape is wrong or a value is not finite.
     """
     fields = (
         EXTENDED_FEATURES
@@ -331,12 +335,26 @@ def predict(model, frame, enhanced):
 
 
 def evaluate(train, evaluation, phase):
-    """Compare both approaches on identical opportunities."""
+    """Fit both model versions and score them on the same opportunities.
 
+    For the ``option_only`` and ``risk_aware`` version and each of the nine
+    models: fit on ``train``, predict ``evaluation`` and, for every risk
+    appetite, choose a hedge per decision (``base.decisions``).
+
+    Args:
+        train: Training frame.
+        evaluation: Frame to score.
+        phase: Label stored in the results, e.g. ``"VALIDATION"``.
+
+    Returns:
+        DataFrame with one row per phase, version, model and risk appetite:
+        opportunities, stocks, mean utility, mean return and drawdown
+        improvement, and hedge frequency (share of decisions that are not
+        ``No Hedge``).
+    """
     results = []
 
     for enhanced in (False, True):
-
         version = (
             "risk_aware"
             if enhanced
@@ -352,7 +370,6 @@ def evaluate(train, evaluation, phase):
         for name, model in estimators(
             enhanced
         ).items():
-
             print(
                 f"{phase}: {version} / {name}",
                 flush=True,
@@ -370,7 +387,6 @@ def evaluate(train, evaluation, phase):
             )
 
             for appetite, weight in base.RISKS.items():
-
                 chosen = base.decisions(
                     evaluation,
                     predictions,
@@ -410,7 +426,31 @@ def evaluate(train, evaluation, phase):
 
 
 def train():
-    """Perform the train operation for this research workflow.
+    """Train, select and save the option-only and risk-aware hedge models.
+
+    Steps:
+        1. Prepare the candidates, attach prior risk features and split
+           chronologically (``base.split_history``).
+        2. Score both versions of all nine models on the validation set.
+        3. Per risk appetite, choose the best option-only model by mean
+           validation utility. The best risk-aware model replaces it only
+           with at least 12 opportunities and 2 stocks and a mean utility
+           above ``max(0, option-only utility) + 0.0025`` (0.25 pp).
+        4. Fit the chosen models on ``pretest`` and score them on the test
+           set. These results are exploratory and not used for selection.
+        5. Refit all models of both versions on all data and save them.
+
+    Writes ``same_sample_validation.csv``, ``exploratory_test.csv``,
+    ``<version>/<model>.joblib`` and ``manifest.json`` (policy per risk
+    appetite, features, dates, sample sizes, warning) to ``OUT``,
+    overwriting existing files.
+
+    Returns:
+        None.
+
+    Notes:
+        The saved final models also use the test period, so the exploratory
+        test scores do not describe them.
     """
     df = base.prepare(
         pd.read_parquet(base.SOURCE)
@@ -676,8 +716,20 @@ def train():
 
 @lru_cache(maxsize=18)
 def load_model(version, name):
-    """Load only models exported by this project's trainer."""
+    """Load a model exported by ``train`` (cached).
 
+    Args:
+        version: ``"option_only"`` or ``"risk_aware"``.
+        name: Model name as in ``base.MODEL_NAMES``.
+
+    Returns:
+        The fitted model.
+
+    Notes:
+        Load only files created by this project's trainer; ``joblib`` can run
+        code from untrusted files. Call ``load_model.cache_clear()`` after
+        retraining in a running process.
+    """
     return joblib.load(
         OUT
         / version
@@ -690,7 +742,18 @@ def load_model(version, name):
 
 
 def render_recommendation(snapshot, appetite):
-    """Display policy, raw ML hedge, and optional model comparisons."""
+    """Show the ML hedge recommendation for a live stock snapshot in Streamlit.
+
+    Args:
+        snapshot: Result of ``get_snapshot`` (uses ``inputs``, and ``meta``
+            entries ``research_horizon_sessions``, ``retrieved_at_new_york``,
+            ``research_target_date`` and optionally ``fee_per_contract``).
+        appetite: ``"Low"``, ``"Balanced"`` or ``"High"``; selects the policy
+            and the risk weight ``base.RISKS[appetite]``.
+
+    Returns:
+        None: Renders widgets.
+    """
     import streamlit as st
     from data_pipeline.live_research_candidate_ml import (
         make_live_candidates,
@@ -1183,7 +1246,13 @@ def render_recommendation(snapshot, appetite):
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Parse the command line and start training.
+
+    Returns:
+        None.
+
+    Raises:
+        SystemExit: If ``--train`` is not given.
     """
     parser = argparse.ArgumentParser(
         description=__doc__,
