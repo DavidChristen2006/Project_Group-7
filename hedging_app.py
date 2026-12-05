@@ -1444,7 +1444,7 @@ def render_cross_charts(
     """Show ETF payoff curves and a joint stock–ETF stress heatmap.
 
     Args:
-        inputs: Stock position and any validated direct option information.
+        inputs: Stock position and any vialidated direct option information.
         meta: Underlying quote and hedge/option-expiry timing metadata.
         cross: ETF price, beta, hedge quantities, candidate option structures,
             and calculated scenarios from ``evaluate_cross_hedge``.
@@ -1552,6 +1552,7 @@ def render_cross_charts(
                 "as same-horizon results."
             )
 
+    # creates a joint stock–ETF payoff surface and heatmap for the selected ETF hedge fraction
     st.subheader(
         "Joint Stock–ETF Hedge Risk Heatmap"
     )
@@ -1975,10 +1976,14 @@ def _auto_calibrate_history(result: dict, cross: dict | None) -> None:
 
 
 def _render_historical_research() -> None:
-    """Navigate concise historical results or the five audit-grade panels.
+    """Show the saved historical ML research chosen in the sidebar.
 
-    Saved research never retrieves current option quotes, retrains models,
-    or silently treats exploratory tests as a final independent holdout.
+    Renders an overview or one of five detail panels from previously saved
+    results. Never retrieves live quotes, retrains models, or treats
+    exploratory tests as a final holdout.
+
+    Returns:
+        None: Renders Streamlit widgets.
     """
     page = st.sidebar.selectbox(
         "Historical research view",
