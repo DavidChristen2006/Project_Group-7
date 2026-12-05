@@ -1072,7 +1072,34 @@ def evaluate_cross_hedge(
     etf_shock: float,
     include_options: bool,
 ) -> dict:
-    """Retrieve ETF price, beta, option quotes and Greeks."""
+    """Retrieve the ETF price, beta and ETF option structures for a stock.
+
+    Opens and closes its own LSEG session. ETF option errors do not raise;
+    they are stored in ``option_issue`` so the ETF share hedge stays usable.
+
+    Args:
+        result: Stock snapshot returned by ``get_snapshot``.
+        etf_text: ETF ticker or LSEG RIC (resolved via ``resolve_lseg_ric``).
+        beta_mode: ``"Automatic — 252 sessions"`` (with em dash) estimates
+            beta from LSEG history; any other value uses ``manual_beta``.
+        manual_beta: Stock-on-ETF beta used when beta is not estimated.
+        stock_shock: Selected stock return as a fraction (-0.20 = -20 %).
+        etf_shock: Selected ETF return as a fraction (-0.10 = -10 %).
+        include_options: Whether to retrieve ETF option structures.
+
+    Returns:
+        Dict with ``snapshot`` (retrieval timestamp of the stock result),
+        ``etf_ric``, ``etf_spot``, ``etf_price_source``, ``etf_price_date``,
+        ``etf_close_fallback``, ``beta``, ``beta_report`` (None if manual),
+        ``stock_shock``, ``etf_shock``, ``selected`` and ``all_scenarios``
+        (ETF share hedge), ``option_structures``, ``option_net_deltas``,
+        ``option_leg_deltas``, ``option_issue``, ``option_selected``,
+        ``option_scenarios`` and ``option_fee_per_contract``.
+
+    Raises:
+        ValueError: If the ETF equals the stock, beta is not finite, or the
+            selected scenario is not in the ETF share stress table.
+    """
 
     import lseg.data as ld
 
