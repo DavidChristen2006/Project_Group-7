@@ -1,3 +1,10 @@
+"""
+Compare Elastic Net, gradient boosting, and historical-mean predictions.
+
+Use a temporal training and test split to evaluate each configured target.
+Report test mean absolute error (MAE) for all three methods and print a
+combined comparison table.
+"""
 
 import numpy as np
 import pandas as pd
@@ -24,6 +31,23 @@ from ml.train_elastic_net import (
 
 
 def build_gradient_boosting():
+    """Build an unfitted preprocessing and gradient boosting pipeline.
+
+    Pass numeric features through unchanged and convert categorical
+    features into dense one-hot encoded arrays. Ignore unseen categories
+    when transforming new observations.
+
+    Use a HistGradientBoostingRegressor with a fixed random state for
+    reproducibility.
+
+    Args:
+        None.
+
+    Returns:
+        sklearn.pipeline.Pipeline: Unfitted pipeline containing feature
+            preprocessing followed by a histogram-based gradient
+            boosting regressor.
+    """
     preprocessing = ColumnTransformer(
         transformers=[
             (
@@ -59,6 +83,25 @@ def build_gradient_boosting():
 
 
 def main():
+    """ Train and compare prediction methods for every configured target.
+
+    Load the default dataset, apply the temporal training and test split,
+    and print the numbers of training, test, and excluded observations.
+
+    For each target in TARGET_COLUMNS, fit separate Elastic Net and
+    gradient boosting pipelines using the training data. Generate test
+    predictions from both models and the historical-mean baseline.
+
+    Calculate and print test mean absolute error (MAE) for each method.
+    Print a combined summary containing "Target", "Model", and "MAE",
+    with errors formatted as percentages.
+
+    Args:
+        None.
+
+    Returns:
+        None: Prints evaluation results and the model comparison table.
+    """
     dataset = load_ml_dataset()
 
     train, test, excluded = temporal_train_test_split(
