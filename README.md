@@ -31,7 +31,7 @@ Form options: planning period of 1, 3, 6 or 12 months (or a custom number of tra
 2. Open a terminal in the project folder and install the dependencies:
 
 ```bash
-   python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 3. **LSEG access (needed for live data).** Start LSEG Workspace and sign in with an account that has the required data entitlements. The app opens the default session with `ld.open_session()`. If your setup needs a configuration file, keep your own `lseg-data.config.json` out of version control (it is listed in `.gitignore`).
@@ -39,7 +39,7 @@ Form options: planning period of 1, 3, 6 or 12 months (or a custom number of tra
 
 ## Run
 ```bash
-   python -m streamlit run hedging_app.py
+python -m streamlit run hedging_app.py
 ```
 
 On Windows, `py -m streamlit run hedging_app.py` also works. The app resolves all paths relative to the project folder, so it does not depend on the current working directory.
