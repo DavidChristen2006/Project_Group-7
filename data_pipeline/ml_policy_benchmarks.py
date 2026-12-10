@@ -1,4 +1,3 @@
-
 """Compare historical hedge-selection policies on identical decision dates.
 
 No Hedge = zero return improvement for the Hedge Improvement target only.
@@ -30,13 +29,16 @@ def _clean_dates(
     frame: pd.DataFrame,
 ) -> pd.Series:
 
-    """Handle the internal clean dates step.
+    """Parse and normalize the decision dates of a frame.
 
     Args:
-        frame: Input to the _clean_dates operation.
+        frame: DataFrame with a "Decision Date" column.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.Series: Timezone-naive dates normalized to midnight.
+
+    Raises:
+        ValueError: If any date is invalid or missing.
     """
     dates = pd.to_datetime(
         frame["Decision Date"],
@@ -60,14 +62,17 @@ def _clean_values(
     column: str,
 ) -> pd.Series:
 
-    """Handle the internal clean values step.
+    """Convert a column to finite float values.
 
     Args:
-        frame: Input to the _clean_values operation.
-        column: Input to the _clean_values operation.
+        frame: DataFrame containing the column.
+        column: Name of the column to convert.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.Series: The values as floats.
+
+    Raises:
+        ValueError: If any value is missing, non-numeric or not finite.
     """
     values = pd.to_numeric(
         frame[column],
@@ -96,17 +101,23 @@ def _policy_rows(
     scale: float,
 ) -> pd.DataFrame:
 
-    """Handle the internal policy rows step.
+    """Convert raw policy results into a common policy table.
 
     Args:
-        frame: Input to the _policy_rows operation.
-        policy_col: Input to the _policy_rows operation.
-        outcome_col: Input to the _policy_rows operation.
-        prefix: Input to the _policy_rows operation.
-        scale: Input to the _policy_rows operation.
+        frame: Raw results with a "Decision Date" column.
+        policy_col: Column holding the policy name (model or approach).
+        outcome_col: Column holding the realized outcome.
+        prefix: Text put before the policy name ("ML: " or "Rule: ").
+        scale: Factor applied to the outcome to obtain fractional returns.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Columns "Decision Date", "Policy", "Source",
+        "Selected Strategy" and "Return Improvement" (empty if the input is
+        empty).
+
+    Raises:
+        ValueError: If policy names are missing or date/policy rows are
+            duplicated.
     """
     columns = [
         "Decision Date",
@@ -182,11 +193,28 @@ def compare_historical_policies(
 ]:
     """Compare outcomes on dates shared by every policy.
 
-    ML Selected Actual uses fractional return units
-    in the saved Hedge Improvement research data.
+    ML Selected Actual uses fractional return units in the saved Hedge
+    Improvement research data. Rule outcomes are not combined until their
+    units are explicitly specified. "No Hedge" is added as a zero baseline.
 
-    Rule outcomes are not combined until their units
-    are explicitly specified.
+    Args:
+        recommendations: ML walk-forward recommendations with Decision Date,
+            Hedge Horizon Days, Target, Model and Selected Actual.
+        target: Target name; only "Hedge Improvement" is supported.
+        horizon: Hedge horizon in days to compare.
+        rule_results: Optional rule-based results with Decision Date, Horizon,
+            Target, Approach and Realized Outcome.
+        rule_units: Unit of the rule outcomes: "unverified" (rules excluded),
+            "fraction" or "percentage_points".
+
+    Returns:
+        tuple[pandas.DataFrame, pandas.DataFrame, pandas.DataFrame]: The
+        matched date-by-date outcomes, a per-policy summary (mean, median,
+        positive-return frequency) and a date-coverage audit.
+
+    Raises:
+        ValueError: If the target or unit convention is unsupported, fields or
+            records are missing, or the policies share no decision dates.
     """
 
     if target.strip().casefold() != "hedge improvement":
@@ -443,8 +471,16 @@ def render_policy_benchmarks(
 ) -> None:
     """Compare ML, No Hedge, and same-run rule policies.
 
-    Rule-based parquet Realized Outcome uses fractional returns.
-    Only the generating script's CSV summary scales outcomes by 100.
+    Rule-based parquet Realized Outcome uses fractional returns. Only the
+    generating script's CSV summary scales outcomes by 100. Renders the
+    comparison in Streamlit: run and horizon selection, chart, summary table,
+    date-coverage audit and matched outcomes.
+
+    Args:
+        project_root: Project folder in which saved walk-forward runs are found.
+
+    Returns:
+        None. The results are drawn into the Streamlit page.
     """
 
     import streamlit as st
