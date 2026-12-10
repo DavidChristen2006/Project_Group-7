@@ -25,7 +25,7 @@ data source:
 
 - Drawdown forecasting: Using machine learning to identify and predict potential loss scenarios for a 
 given stock, based on relevant variables such as volatility, beta, and other financial metrics.
-- Hedging strategy recommendations:** Utilizing the forecasted scenarios to suggest appropriate hedging 
+- Hedging strategy recommendations: Utilizing the forecasted scenarios to suggest appropriate hedging 
 strategies—specifically through the use of options, such as "at-the-money" (ATM) or "out-of-the-money" (OTM) 
 put options. This drew upon financial literature that primarily identified OLS regression, PCR, PLS, and 
 Elastic Net as suitable machine learning approaches.
@@ -39,10 +39,12 @@ university.
 Beyond the initial concept, the project team retained responsibility for defining project objectives, 
 evaluating proposed approaches, making methodological decisions, assessing the relevance of AI-generated 
 suggestions, and determining which functionalities would ultimately be implemented. Furthermore, AI outputs 
-were evaluated through testing, comparisons with LSEG data, and plausibility checks.
+were evaluated through application testing and plausibility checks.
 
 Consequently, ChatGPT (GPT-6.2) served as a technical and analytical support tool in the development and 
-execution of a project conceived independently by the team. ## 3. AREAS OF AI SUPPORT
+execution of a project conceived independently by the team. 
+
+## 3. AREAS OF AI SUPPORT
 
 ### 3.1 Project Concept and Architecture
 **Extent: Limited**
