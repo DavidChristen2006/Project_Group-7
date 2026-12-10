@@ -241,7 +241,34 @@ def evaluate_policy(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Benchmark prediction models, select the best validation model, and
+    evaluate its hedge recommendations on the 2024 test data.
+
+    Load features, targets, metadata, and the underlying dataset.
+    Split observations by Decision Date: years up to 2018 for training,
+    2022-2023 for validation, and 2024 for testing.
+
+    Fit each model returned by make_models() on the training data.
+    Evaluate validation predictions using mean absolute error (MAE)
+    and the resulting policies' realized hedge improvement.
+
+    Rank models by descending mean realized validation improvement,
+    breaking ties using lower validation MAE. Refit a fresh instance
+    of the winning model on the combined training and validation data,
+    then generate and evaluate its 2024 test recommendations.
+
+    Print split counts, validation rankings, test performance, and
+    recommendation details. Save rankings and policy results to OUTPUT.
+
+    Args:
+        None. Loads inputs through load_dataset() and uses the
+            module-level OUTPUT directory.
+
+    Returns:
+        None: Prints evaluation results and writes:
+            - validation_ranking.csv
+            - validation_<model_name>.csv for each benchmarked model
+            - test_2024_recommendations.csv
     """
     x, y, metadata, dataset = load_dataset()
 

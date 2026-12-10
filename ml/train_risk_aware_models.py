@@ -485,7 +485,40 @@ def make_policy(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Compare prediction models, select validation policies, and evaluate
+    their performance on the 2024 holdout data.
+
+    Load features and outcome data, then split observations by Decision
+    Date: years up to 2018 for training, 2022-2023 for validation, and
+    2024 for holdout evaluation.
+
+    Fit paired return-benefit and protection-benefit models using OLS,
+    ElasticNet, PCR, PLS, RandomForest, and XGBoost. Evaluate validation
+    prediction errors and construct policies for each weight in LAMBDAS.
+
+    Rank models separately for each weight by descending mean realized
+    validation utility. Break ties using lower return MAE, followed by
+    lower protection MAE.
+
+    If the selected model has positive mean validation utility, refit
+    it using the combined training and validation data and generate
+    holdout policies. Otherwise, apply the No Hedge validation gate.
+
+    Save validation rankings, holdout policies, selected-policy summaries,
+    and experiment configuration to OUTPUT. Print split counts,
+    validation rankings, and holdout summary results.
+
+    Args:
+        None. Uses the module-level LAMBDAS, OUTPUT, and SEED settings.
+
+    Returns:
+        None: Prints results and writes the following files:
+            - validation_ranking.csv
+            - holdout_2024_lambda_<weight>.csv for each risk weight,
+              replacing decimal points with "p" in filenames
+            - selected_policies_2024.csv
+            - configuration.json
+
     """
     x, raw = load_data()
 

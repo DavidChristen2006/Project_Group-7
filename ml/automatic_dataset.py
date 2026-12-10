@@ -285,6 +285,15 @@ def build_dataset(
 
 def main():
     """Run the module entry point and its workflow.
+    
+    Arg:
+    -ric (str): Required instrument identifier
+    - start (str): required start date, passed to build_dataset
+    - end (str): required end date, passed to build_dataset
+    - cost-tag (str, optional): Cost tag passed to build_dataset
+
+    Returns:
+    - None: calls build_dataset without returning its result
     """
     parser = argparse.ArgumentParser()
 

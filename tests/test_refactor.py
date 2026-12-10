@@ -17,7 +17,20 @@ from project_paths import DATA_DIR, PROJECT_ROOT, data_path, output_dir
 
 
 def test_portable_paths_do_not_use_working_directory(tmp_path, monkeypatch):
-    """Resolve repository data under an unrelated process CWD."""
+    """Verify that repository data paths are independent of the working directory.
+
+    Change to a temporary directory, check repository-relative path
+    resolution and absolute DATA_DIR, and expect parent-directory
+    traversal to raise ValueError.
+
+    Args:
+        tmp_path (pathlib.Path): Temporary directory provided by pytest.
+        monkeypatch (pytest.MonkeyPatch): Fixture used to change the
+            working directory temporarily.
+
+    Returns:
+        None.
+    """
     monkeypatch.chdir(tmp_path)
     assert data_path("processed", "something.csv") == (
         PROJECT_ROOT / "data/processed/something.csv"
@@ -28,7 +41,19 @@ def test_portable_paths_do_not_use_working_directory(tmp_path, monkeypatch):
 
 
 def test_output_folder_is_created(tmp_path, monkeypatch):
-    """An explicit output helper creates its directory without CWD use."""
+    """Verify that output_dir provides an existing output directory.
+
+    Request the test output directory, check that it exists, and remove
+    it in a finally block.
+
+    Args:
+        tmp_path (pathlib.Path): Pytest fixture; unused in this test.
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture; unused in
+            this test.
+
+    Returns:
+        None.
+    """
     target = output_dir("refactor_test_only")
     try:
         assert target.is_dir()
@@ -37,7 +62,19 @@ def test_output_folder_is_created(tmp_path, monkeypatch):
 
 
 def test_visualizations_preserve_input_data():
-    """All Plotly charts use recorded data without retraining models."""
+    """Check chart output, input preservation, and missing-column handling.
+
+    Verify that tail-loss and tradeoff charts contain traces and leave
+    their shared input DataFrame unchanged. Expect a missing tradeoff
+    metric to raise ValueError, and check that the model-ranking chart
+    contains exactly one trace.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+"""
     frame = pd.DataFrame({
         "Strategy": ["No Hedge", "ETF 50%"],
         "Tail": [150.0, 75.0], "Average": [5.0, 1.0],
@@ -53,14 +90,38 @@ def test_visualizations_preserve_input_data():
 
 
 def test_no_private_config_in_distribution():
-    """Never publish an actual LSEG session credential file."""
+    """ Check that the repository excludes the private LSEG configuration.
+
+    Verify that lseg-data.config.json is absent from PROJECT_ROOT and
+    that the example configuration contains a REPLACE_WITH placeholder.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     assert not (PROJECT_ROOT / "lseg-data.config.json").exists()
     template = (PROJECT_ROOT / "lseg-data.config.example.json").read_text()
     assert "REPLACE_WITH" in template
 
 
 def test_default_dashboard_exposes_payoffs_and_heatmap():
-    """There is no Simple/Detailed gate hiding default graphs."""
+    """ Inspect source text for expected dashboard chart calls and view settings.
+
+    Check for direct-option rendering, cross-market charts, a joint
+    heatmap, and the strategy tradeoff chart. Verify that the inspected
+    files do not contain the previous friendly_hedge_view or
+    "Detailed research" strings.
+
+    This test checks source text without rendering the dashboard.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+"""
     entry = (PROJECT_ROOT / "hedging_app.py").read_text()
     overview = (PROJECT_ROOT / "data_pipeline/simple_overview.py").read_text()
     assert "render_direct_options(result)" in entry
@@ -72,7 +133,15 @@ def test_default_dashboard_exposes_payoffs_and_heatmap():
 
 
 def test_python_modules_compile_and_are_documented():
-    """Retained modules have syntactically valid module and function docs."""
+    """Check Python syntax and docstrings throughout the repository.
+
+    Parse every Python file under PROJECT_ROOT, excluding paths containing
+    __pycache__. Require a nonempty module docstring and a docstring for
+    every function, asynchronous function, and class, including nested
+    definitions.
+
+    Source files are parsed without importing or executing them.
+    """
     for path in PROJECT_ROOT.rglob("*.py"):
         if "__pycache__" in path.parts:
             continue
@@ -84,14 +153,35 @@ def test_python_modules_compile_and_are_documented():
 
 
 def test_legacy_archive_preserves_optional_sources():
-    """Archived research remains recoverable without external services."""
+    """ Verify that the legacy research archive contains over 80 Python entries.
+
+    Open optional_legacy_research_sources.zip and count archive entries
+    whose names end with ".py".
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     archive = PROJECT_ROOT / "research_archive/optional_legacy_research_sources.zip"
     with zipfile.ZipFile(archive) as z:
         assert len([name for name in z.namelist() if name.endswith(".py")]) > 80
 
 
 def test_unhedged_baseline_without_etf_or_historical_data():
-    """Preserve the No Hedge baseline when cross-market data are unavailable."""
+    """Check the unhedged fallback using a minimal stock snapshot.
+
+    Build a strategy overview without supplying ETF or historical data.
+    Verify that readiness is False and the table contains only the
+    No Hedge strategy with zero ETF shares.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     from types import SimpleNamespace
 
     from data_pipeline.simple_overview import build_strategy_overview
@@ -107,7 +197,20 @@ def test_unhedged_baseline_without_etf_or_historical_data():
 
 
 def test_legacy_archive_modules_compile():
-    """Ensure archived scripts remain intact even if not directly installed."""
+    """ Check archived Python source syntax and module documentation.
+
+    Decode each archived Python entry as UTF-8, parse its source, and
+    require a nonempty module docstring. Skip entries without a ".py"
+    suffix.
+
+    Archived code is parsed without being imported or executed.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+    """
     archive = PROJECT_ROOT / "research_archive/optional_legacy_research_sources.zip"
     with zipfile.ZipFile(archive) as files:
         for name in files.namelist():

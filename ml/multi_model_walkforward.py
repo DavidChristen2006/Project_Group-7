@@ -963,7 +963,35 @@ def choose_matured_validation(
     test_start,
     min_validation_decisions=10,
 ):
-    """Exclude validation outcomes unavailable at test start."""
+    """
+    Select models using validation outcomes available before testing begins.
+
+    Keep rows whose Phase is "Validation" and whose Outcome Date is
+    strictly before test_start. Dates are normalized to midnight, so
+    outcomes occurring on the test start date are excluded.
+
+    Score the eligible decisions, summarize their recommendations, and
+    select models for each hedge horizon.
+
+    Args:
+        predictions (pd.DataFrame): Prediction data containing
+            "Hedge Horizon Days", "Phase", "Outcome Date", and
+            "Decision Date", plus any columns required by the scoring
+            and recommendation helpers.
+        test_start (str or datetime-like): Test start date used as the
+            exclusive cutoff for eligible validation outcomes.
+        min_validation_decisions (int, optional): Minimum validation
+            decision count passed to the model-selection function.
+            Defaults to 10.
+
+    Returns:
+        pd.DataFrame: One row per hedge horizon found in predictions,
+            containing model-selection results, "Selection Status",
+            and "Matured Validation Decisions". The decision count is
+            the number of unique eligible Decision Date values per
+            horizon. Horizons without eligible outcomes receive a
+            count of zero and the status"No matured validation outcomes".
+    """
 
     cutoff = pd.Timestamp(
         test_start
@@ -1037,7 +1065,44 @@ def choose_matured_validation(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """
+    Run walk-forward evaluation and save results and experiment metadata.
+
+    Load the dataset, generate predictions and recommendations, summarize
+    performance and forecast accuracy, and select models using validation
+    outcomes available strictly before the test start date.
+
+    Save predictions, recommendations, and folds as Parquet files;
+    summaries, forecast accuracy, and validation selections as CSV files;
+    and experiment settings and the dataset SHA-256 hash as JSON.
+    Print the summaries and output directory.
+
+    Args:
+        None. Inputs are supplied through command-line arguments.
+
+    Command-line arguments:
+        --dataset (str): Required path to an existing dataset file.
+        --output-dir (str): Required path to a new output directory.
+            The path must not already exist.
+        --validation-start (str, optional): Validation start date.
+            Defaults to "2023-07-03".
+        --test-start (str, optional): Test start date and exclusive
+            cutoff for eligible validation outcomes.
+            Defaults to "2024-01-02".
+        --test-end (str, optional): Test end date.
+            Defaults to "2024-12-31".
+        --min-training-dates (int, optional): Minimum number of training
+            dates passed to the walk-forward evaluation.
+            Defaults to 6.
+        --min-validation-decisions (int, optional): Minimum validation
+            decision count passed to model selection.
+            Defaults to 10.
+        --drawdown-weight (float, optional): Weight applied to drawdown
+            improvement in the utility target.
+            Defaults to 0.0.
+
+    Returns:
+        None: Writes output files and prints evaluation summaries.
     """
     parser = argparse.ArgumentParser()
 

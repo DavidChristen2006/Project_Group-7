@@ -1,3 +1,13 @@
+"""
+Evaluate prediction models and hedge recommendations using walk-forward splits.
+
+For each evaluation date, train on earlier decisions whose outcomes were
+available strictly before that date. Compare historical-mean, Elastic Net,
+and gradient boosting predictions for each configured target.
+
+Report prediction accuracy and strategy-selection quality, and save
+prediction records, recommendation evaluations, and fold statistics.
+"""
 
 from pathlib import Path
 
@@ -45,6 +55,16 @@ MODEL_NAMES = [
 
 
 def build_models():
+    """Create fresh, unfitted regression pipelines.
+
+    Args:
+        None.
+
+    Returns:
+        dict: Model names mapped to unfitted Elastic Net and gradient
+            boosting pipelines. The historical-mean baseline is
+            calculated separately.
+    """
     return {
         "Elastic Net": build_elastic_net(),
         "Gradient Boosting": build_gradient_boosting(),
@@ -52,6 +72,27 @@ def build_models():
 
 
 def get_walk_forward_split(df, test_date):
+    """Split observations according to outcome availability at an evaluation date.
+
+    Training rows must have both Decision Date and Outcome Date strictly
+    before test_date. Test rows must have Decision Date equal to test_date.
+    Excluded rows have earlier decisions but outcomes on or after test_date.
+
+    Normalize test_date to midnight before applying the filters.
+
+    Args:
+        df (pd.DataFrame): Dataset containing datetime-like "Decision Date"
+            and "Outcome Date" columns. Decision dates should be normalized
+            to midnight for daily matching.
+        test_date (str or datetime-like): Date to evaluate.
+
+    Returns:
+        tuple:
+            train (pd.DataFrame): Copy of eligible historical observations.
+            test (pd.DataFrame): Copy of observations for the evaluation date.
+            excluded (pd.DataFrame): Copy of earlier decisions whose
+                outcomes were not yet available.
+    """
     test_date = pd.Timestamp(test_date).normalize()
 
     # Only completed historical outcomes are
@@ -87,6 +128,25 @@ def get_walk_forward_split(df, test_date):
 
 
 def predict_one_target(train, test, target):
+    """Generate baseline and fitted-model predictions for one target.
+
+    Calculate historical-mean predictions, then fit fresh Elastic Net
+    and gradient boosting pipelines on the training observations and
+    predict the test observations.
+
+    Args:
+        train (pd.DataFrame): Training data containing FEATURE_COLUMNS,
+            the target column, and the baseline grouping columns
+            "Hedge Horizon Days" and "Strategy".
+        test (pd.DataFrame): Test data containing FEATURE_COLUMNS and
+            the baseline grouping columns.
+        target (str): Name of the numeric outcome column to predict.
+
+    Returns:
+        dict: Model names mapped to prediction arrays, with one value
+            per test row in its original order. Includes "Historical Mean",
+            "Elastic Net", and "Gradient Boosting".
+    """
     X_train = train[FEATURE_COLUMNS]
     X_test = test[FEATURE_COLUMNS]
 
@@ -113,6 +173,23 @@ def make_prediction_records(
     target,
     predictions,
 ):
+    """Convert model predictions and observed outcomes into individual records.
+
+    Create one record per model and test observation, preserving the
+    observation's dates, hedge horizon, strategy, and target information.
+
+    Args:
+        test (pd.DataFrame): Test observations containing "Decision Date",
+            "Outcome Date", "Hedge Horizon Days", "Strategy", and target.
+        target (str): Name of the observed numeric outcome column.
+        predictions (dict): Model names mapped to one-dimensional
+            prediction arrays aligned with the test row order.
+
+    Returns:
+        list[dict]: Records containing "Decision Date", "Outcome Date",
+            "Hedge Horizon Days", "Strategy", "Target", "Model",
+            "Actual", and "Predicted".
+    """
     records = []
 
     actual_values = test[target].to_numpy(dtype=float)
@@ -138,6 +215,31 @@ def make_prediction_records(
 
 
 def evaluate_recommendations(predictions_df):
+    """Evaluate strategy selections against the best realized outcomes.
+
+    Group predictions by decision date, hedge horizon, target, and model.
+    Within each group, select the strategy with the highest prediction
+    and identify the strategy with the highest actual outcome.
+    Larger target values are treated as better.
+
+    Sort strategies before selection to resolve tied maxima by strategy
+    order. Calculate regret as the nonnegative difference between the
+    best actual outcome and the selected actual outcome.
+
+    Mark a selection correct when its actual outcome matches the best
+    actual outcome within an absolute tolerance of 1e-10.
+
+    Args:
+        predictions_df (pd.DataFrame): Prediction records containing
+            "Decision Date", "Hedge Horizon Days", "Target", "Model",
+            "Strategy", "Actual", and "Predicted".
+
+    Returns:
+        pd.DataFrame: One row per evaluated group containing identifying
+            fields, selected and hindsight-best strategies, their actual
+            outcomes, regret, selection correctness, and group size.
+            Empty input produces an empty DataFrame without columns.
+    """
     records = []
 
     group_columns = [
@@ -216,6 +318,38 @@ def evaluate_recommendations(predictions_df):
 
 
 def main():
+    """Run walk-forward prediction and recommendation evaluation.
+
+    Load the dataset and evaluate every available decision date on or
+    after the requested start date. For each date, use only earlier
+    decisions with outcomes available strictly before that date.
+
+    Skip empty test folds and folds with fewer than MIN_TRAINING_DATES
+    distinct training decision dates. Generate predictions for every
+    configured target and evaluate the resulting strategy selections.
+
+    Print prediction MAE, mean recommendation regret, correct-selection
+    rates, and fold statistics. Display MAE and regret in percentage
+    points, and correct-selection rates as percentages.
+
+    Args:
+        None. Inputs are supplied through command-line arguments.
+
+    Command-line arguments:
+        --dataset (str, optional): Dataset path passed to load_ml_dataset.
+            Defaults to None, using the loader's default dataset.
+        --test-start (str, optional): First eligible evaluation date.
+            Defaults to "2023-07-03".
+        --output-dir (str, optional): Destination for evaluation files.
+            Defaults to PROJECT_ROOT/data/processed/ml_evaluations/
+            walk_forward_YYYYMMDD, using the normalized start date.
+
+    Returns:
+        None: Prints evaluation summaries and saves:
+            - walk_forward_predictions.parquet
+            - walk_forward_recommendations.parquet
+            - walk_forward_folds.parquet
+    """
 
     parser = argparse.ArgumentParser()
 

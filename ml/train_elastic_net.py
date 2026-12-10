@@ -1,3 +1,10 @@
+"""
+Train and evaluate Elastic Net models for hedge outcome prediction.
+
+Apply numeric and categorical preprocessing, compare predictions against
+a historical-mean baseline, and report mean absolute error for each target
+using a temporal training and test split.
+"""
 
 import numpy as np
 import pandas as pd
@@ -23,6 +30,19 @@ from ml.ml_dataset_preparation import (
 
 
 def build_elastic_net():
+    """ Build an unfitted preprocessing and Elastic Net regression pipeline.
+
+    Replace missing numeric values with training medians, standardize
+    numeric features, and one-hot encode categorical features.
+    Ignore unseen categories when transforming new observations.
+    
+    Args:
+        None.
+
+    Returns:
+        sklearn.pipeline.Pipeline: Unfitted pipeline containing feature
+            preprocessing followed by an ElasticNet regressor.
+    """
     numeric_pipeline = Pipeline([
         (
             "imputer",
@@ -75,11 +95,27 @@ def build_elastic_net():
     return model
 
 
-def historical_mean_baseline(
+def historical_mean_baseline(  
     train,
     test,
     target
 ):
+    """ Predict outcomes using historical training means.
+
+    Calculate the mean target value for each combination of hedge
+    horizon and strategy. Use the overall training mean when a test
+    combination has no available group mean.
+
+    Args:
+        train (pd.DataFrame): Training data containing "Hedge Horizon Days",
+            "Strategy", and the target column.
+        test (pd.DataFrame): Test data containing "Hedge Horizon Days"
+            and "Strategy".
+        target (str): Name of the numeric outcome column to predict.
+
+    Returns:
+        np.ndarray: Baseline predictions in the same row order as test,
+            with one prediction per test observation."""
     group_columns = [
         "Hedge Horizon Days",
         "Strategy"
@@ -114,6 +150,28 @@ def evaluate_model(
     test,
     target
 ):
+    """Train an Elastic Net model and compare it with a historical baseline.
+
+    Fit preprocessing and regression using training data, predict test
+    outcomes, and calculate mean absolute error for both methods.
+    Print both errors, their difference, and the prediction table.
+    A positive error improvement means Elastic Net has a lower MAE.
+
+    Args:
+        train (pd.DataFrame): Training data containing FEATURE_COLUMNS,
+            the baseline grouping columns, and the target column.
+        test (pd.DataFrame): Test data containing the same required
+            columns and "Decision Date".
+        target (str): Name of the numeric outcome column to predict.
+
+    Returns:
+        tuple:
+            model (sklearn.pipeline.Pipeline): Fitted preprocessing
+                and Elastic Net pipeline.
+            result (pd.DataFrame): Test observations containing
+                "Decision Date", "Hedge Horizon Days", "Strategy",
+                "Actual", "Elastic Net", and "Historical Mean".
+"""
     model = build_elastic_net()
 
     X_train = train[FEATURE_COLUMNS]
@@ -192,6 +250,20 @@ def evaluate_model(
 
 
 def main():
+    """ Run Elastic Net evaluation for every configured target.
+
+    Load the default dataset and apply the temporal training and test
+    split. Print observation counts, including excluded overlapping
+    outcomes, then train and evaluate a separate model for each column
+    in TARGET_COLUMNS.
+
+    Args:
+        None.
+
+    Returns:
+        None: Prints evaluation results without saving or returning
+            the fitted models and prediction tables.
+    """
     dataset = load_ml_dataset()
 
     train, test, excluded = (
