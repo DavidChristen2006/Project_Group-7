@@ -1,7 +1,9 @@
-"""ml/ml_dataset_preparation.py: hedge research implementation.
+"""Load and split the AAPL hedging dataset for machine-learning experiments.
 
-Functions are documented at their point of definition.
-Historical outputs are research estimates, not executable orders.
+Validates the stored dataset (columns, option structure, finite values,
+dates) and splits it chronologically into training and test data without
+overlap between outcomes and the test period. Historical outputs are
+research estimates, not executable orders.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -73,11 +75,21 @@ OPTIONAL_LEG_FEATURES = [
 def load_ml_dataset(dataset_path=None):
     """Load ml dataset from stored research artifacts.
 
+    Checks the required columns, derives the short-leg flags, sets
+    structurally absent option legs to zero, converts features and targets to
+    numbers and sorts the rows.
+
     Args:
-        dataset_path: Input to the load_ml_dataset operation.
+        dataset_path: Path of the parquet dataset; defaults to DATA_PATH.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: The validated, sorted dataset.
+
+    Raises:
+        FileNotFoundError: If the dataset file does not exist.
+        ValueError: If columns are missing, the option structure is unexpected,
+            active-leg values are missing, values are non-finite or an outcome
+            does not follow its decision date.
     """
     if dataset_path is None:
         dataset_path = DATA_PATH
@@ -206,14 +218,22 @@ def temporal_train_test_split(
     df,
     test_start=TEST_START
 ):
-    """Perform the temporal train test split operation for this research workflow.
+    """Split the dataset chronologically into training, test and excluded rows.
+
+    Training rows have both decision and outcome date before the cutoff. Test
+    rows have a decision date on or after the cutoff. Rows decided before the
+    cutoff but with an outcome after it are excluded to avoid leakage.
 
     Args:
-        df: Input to the temporal_train_test_split operation.
-        test_start: Input to the temporal_train_test_split operation.
+        df: Dataset with "Decision Date" and "Outcome Date".
+        test_start: First date of the test period.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pandas.DataFrame, pandas.DataFrame, pandas.DataFrame]: The
+        training, test and excluded rows.
+
+    Raises:
+        ValueError: If the training or the test set is empty.
     """
     cutoff = pd.Timestamp(test_start).normalize()
 
