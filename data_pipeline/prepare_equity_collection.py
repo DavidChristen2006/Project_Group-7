@@ -1,4 +1,3 @@
-
 """Prepare an equity history manifest from reconciled membership.
 
 No LSEG requests.
@@ -63,14 +62,18 @@ VALID_SOURCES = {
 
 
 def prepare_dates(frame, column):
-    """Perform the prepare dates operation for this research workflow.
+    """Parse a column as normalized dates and check that none are missing.
 
     Args:
-        frame: Input to the prepare_dates operation.
-        column: Input to the prepare_dates operation.
+        frame: DataFrame containing the column.
+        column: Name of the date column.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Copy of the frame with the column as normalized
+        datetimes.
+
+    Raises:
+        ValueError: If any date is missing.
     """
     frame = frame.copy()
 
@@ -88,14 +91,17 @@ def prepare_dates(frame, column):
 
 
 def prepare_rics(frame, column):
-    """Perform the prepare rics operation for this research workflow.
+    """Strip a RIC column and check that no RIC is missing or blank.
 
     Args:
-        frame: Input to the prepare_rics operation.
-        column: Input to the prepare_rics operation.
+        frame: DataFrame containing the column.
+        column: Name of the RIC column.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Copy of the frame with stripped string RICs.
+
+    Raises:
+        ValueError: If any RIC is missing or empty.
     """
     frame = frame.copy()
 
@@ -118,6 +124,22 @@ def prepare_rics(frame, column):
 
 def main():
     """Run the module entry point and its workflow.
+
+    Loads the reconciled membership candidate, the collection grid, the
+    instrument master, the identifier mapping and the membership events, runs
+    consistency checks, flags provisional memberships and same-day events, and
+    writes the membership grid, the collection manifest and the list of member
+    RICs.
+
+    Returns:
+        None. Results are written to
+        data/processed/historical_universe/equity_collection_candidate/.
+
+    Raises:
+        ValueError: If the index, membership flags or provenance are
+            unexpected, keys or RICs are duplicated, decision dates or member
+            RICs do not match the grid or master, identifiers are unmapped,
+            or constituent counts are implausible.
     """
     candidate = prepare_dates(
         pd.read_parquet(CANDIDATE_FILE),
