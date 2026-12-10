@@ -1,6 +1,7 @@
-"""lseg_api/equity.py: hedge research implementation.
+"""Retrieve stock prices, history and reference data from LSEG.
 
-Functions are documented at their point of definition.
+Provides the current price, daily history with return and risk columns,
+dividend yield, stock metadata and quote currency of a stock.
 Historical outputs are research estimates, not executable orders.
 
 AI use:
@@ -17,13 +18,14 @@ from lseg_api.pricing import get_delayed_streaming_snapshot
 
 
 def get_current_equity_price(ric):
-    """Get current equity price from the current context.
+    """Get the latest traded price of a stock from a delayed snapshot.
 
     Args:
-        ric: Input to the get_current_equity_price operation.
+        ric (str): RIC of the stock.
 
     Returns:
-        Computed result or status for the caller.
+        float | None: Last traded price, or None if it is unavailable or the
+            request fails (the error is printed).
     """
     try:
         data = get_delayed_streaming_snapshot(
@@ -54,16 +56,20 @@ def get_equity_history(
         end_date: str,
         interval: str = "1d"
 ) -> pd.DataFrame:
-    """Get equity history from the current context.
+    """Get the price history of a stock with return and risk columns.
+
+    Renames the LSEG fields to ``Open``, ``High``, ``Low``, ``Close`` and
+    ``Volume`` and adds ``Return``, ``Running_Max``, ``Drawdown``,
+    ``Volatility_20D`` and ``Volatility_20D_Annualized`` (252 trading days).
 
     Args:
-        ric: Input to the get_equity_history operation.
-        start_date: Input to the get_equity_history operation.
-        end_date: Input to the get_equity_history operation.
-        interval: Input to the get_equity_history operation.
+        ric (str): RIC of the stock.
+        start_date (str): First date of the history.
+        end_date (str): Last date of the history.
+        interval (str): Data interval, e.g. "1d".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: History with the price, volume and risk columns.
     """
     data = ld.get_history(
         universe=ric,
@@ -94,14 +100,17 @@ def get_dividend_yield(
     ric,
     lookback_years=2
 ):
-    """Get dividend yield from the current context.
+    """Get the dividend yield of a stock as a decimal.
+
+    Uses the current LSEG value. If it is unavailable, the latest value
+    within ``lookback_years`` is used, and 0.0 if there is none.
 
     Args:
-        ric: Input to the get_dividend_yield operation.
-        lookback_years: Input to the get_dividend_yield operation.
+        ric (str): RIC of the stock.
+        lookback_years (int): Years of history searched as a fallback.
 
     Returns:
-        Computed result or status for the caller.
+        float: Dividend yield as a fraction (0.02 means 2 %).
     """
     try:
         data = ld.get_data(
@@ -188,13 +197,17 @@ def get_dividend_yield(
     return 0.0
 
 def get_stock_metadata(ric):
-    """Get stock metadata from the current context.
+    """Get the name, country, exchange and sector data of a stock.
 
     Args:
-        ric: Input to the get_stock_metadata operation.
+        ric (str): RIC of the stock.
 
     Returns:
-        Computed result or status for the caller.
+        StockMetadata: Name, country, exchange and TRBC sector, industry
+            group and industry. The currency is left empty.
+
+    Raises:
+        ValueError: If LSEG returns no data for the RIC.
     """
     data = ld.get_data(
         universe=[ric],
@@ -225,13 +238,17 @@ def get_stock_metadata(ric):
     )
 
 def get_quote_currency(ric):
-    """Get quote currency from the current context.
+    """Get the currency in which a stock is quoted.
 
     Args:
-        ric: Input to the get_quote_currency operation.
+        ric (str): RIC of the stock.
 
     Returns:
-        Computed result or status for the caller.
+        str: Currency code of the closing price.
+
+    Raises:
+        ValueError: If no currency data is returned or the currency is
+            missing.
     """
     data = ld.get_data(
         universe=[ric],
