@@ -1,4 +1,3 @@
-
 """Discover and verify exchange-specific LSEG RICs for the ETF universe.
 
 Requires configured LSEG session.
@@ -84,13 +83,14 @@ CANDIDATE_COLUMNS = [
 
 
 def clean(value):
-    """Perform the clean operation for this research workflow.
+    """Normalize a raw value to a stripped string, or "" if it is empty.
 
     Args:
-        value: Input to the clean operation.
+        value: Any value, possibly None, NaN or a null-like string.
 
     Returns:
-        Computed result or status for the caller.
+        str: The stripped text, or "" for None, NaN and "nan", "none", "null",
+        "<na>".
     """
     if value is None or pd.isna(value):
         return ""
@@ -106,13 +106,13 @@ def clean(value):
 
 
 def ric_ticker(ric):
-    """Perform the ric ticker operation for this research workflow.
+    """Extract the ticker part of a RIC.
 
     Args:
-        ric: Input to the ric_ticker operation.
+        ric: Reuters Instrument Code, for example "SPY.P".
 
     Returns:
-        Computed result or status for the caller.
+        str: Uppercase text before the first "." or "^".
     """
     return (
         clean(ric)
@@ -123,15 +123,18 @@ def ric_ticker(ric):
 
 
 def venue_matches(venue, exchange_name, exchange_code):
-    """Perform the venue matches operation for this research workflow.
+    """Check whether an LSEG exchange matches the intended listing venue.
+
+    A match is found if the exchange name contains a known word of the venue
+    or the exchange code is a known code of the venue.
 
     Args:
-        venue: Input to the venue_matches operation.
-        exchange_name: Input to the venue_matches operation.
-        exchange_code: Input to the venue_matches operation.
+        venue: Intended venue key (for example "US", "LSE", "SIX").
+        exchange_name: Exchange name returned by LSEG.
+        exchange_code: Exchange code returned by LSEG.
 
     Returns:
-        Computed result or status for the caller.
+        bool: True if the exchange belongs to the venue.
     """
     venue = clean(venue).upper()
     name = clean(exchange_name).lower()
@@ -147,7 +150,15 @@ def venue_matches(venue, exchange_name, exchange_code):
 
 
 def search_isin(isin):
-    """Search LSEG fund quotes, then broader search."""
+    """Search LSEG fund quotes for an ISIN, then fall back to a broader search.
+
+    Args:
+        isin: ISIN to search for.
+
+    Returns:
+        pandas.DataFrame: Search results (RIC, ISIN, exchange, title), or an
+        empty frame if nothing is found. Errors are printed as warnings.
+    """
 
     views = [
         getattr(ld.discovery.Views, "FUND_QUOTES", None),
@@ -191,7 +202,18 @@ def search_isin(isin):
 
 
 def search_quotes(universe):
-    """Find possible RICs for each intended ETF listing."""
+    """Find possible RICs for each intended ETF listing.
+
+    Searches by ISIN (cached, since listings can share an ISIN) and collects
+    every returned RIC as a candidate for the listing.
+
+    Args:
+        universe: ETF listings with Listing ID, Ticker, Venue, Currency, ISIN.
+
+    Returns:
+        pandas.DataFrame: One row per listing and candidate RIC with the
+        search metadata columns.
+    """
 
     cache = {}
     records = []
@@ -256,7 +278,17 @@ def search_quotes(universe):
 
 
 def conversion_lookup(rics):
-    """Verify RIC -> ISIN through Symbol Conversion."""
+    """Verify RIC -> ISIN through Symbol Conversion.
+
+    Works in batches of 20 and retries each RIC individually if a batch fails.
+
+    Args:
+        rics: List of RICs to convert.
+
+    Returns:
+        dict[str, str]: RIC mapped to its unique uppercase ISIN, or "" if it
+        is unavailable or ambiguous.
+    """
 
     result = {}
 
@@ -330,7 +362,14 @@ def conversion_lookup(rics):
 
 
 def quote_currency_lookup(rics):
-    """Retrieve the exchange quote currency."""
+    """Retrieve the exchange quote currency.
+
+    Args:
+        rics: List of RICs to look up (queried in batches of 20).
+
+    Returns:
+        dict[str, str]: RIC mapped to its quote currency, or "" if unavailable.
+    """
 
     result = {}
 
@@ -383,7 +422,19 @@ def quote_currency_lookup(rics):
 
 
 def verify_candidates(candidates):
-    """Evaluate ticker, venue, ISIN and currency matches."""
+    """Evaluate ticker, venue, ISIN and currency matches.
+
+    Checks each candidate against the expected listing, verifies shortlisted
+    RICs by ISIN round trip and quote currency (strict: GBp and GBP differ),
+    and flags candidates that pass all checks.
+
+    Args:
+        candidates: Candidate table from search_quotes.
+
+    Returns:
+        pandas.DataFrame: Candidates with match columns and
+        "Verification Eligible", limited to CANDIDATE_COLUMNS.
+    """
 
     if candidates.empty:
         return candidates.reindex(
@@ -480,7 +531,20 @@ def verify_candidates(candidates):
 
 
 def assemble(universe, candidates):
-    """Choose only unambiguous, fully verified RICs."""
+    """Choose only unambiguous, fully verified RICs.
+
+    Assigns a verification status per listing (for example "VERIFIED",
+    "REVIEW_AMBIGUOUS"), writes only verified RICs into "LSEG RIC" and resets
+    RICs that would be assigned to more than one listing.
+
+    Args:
+        universe: ETF listings table.
+        candidates: Verified candidate table from verify_candidates.
+
+    Returns:
+        pandas.DataFrame: The universe with proposed RIC, status, candidate
+        count, verification flag and the original RIC column.
+    """
 
     decisions = []
 
@@ -590,6 +654,22 @@ def assemble(universe, candidates):
 
 def main():
     """Run the module entry point and its workflow.
+
+    Selects ETF listings (pilot by --limit or --tickers, or --all), searches
+    and verifies their LSEG RICs, and saves the verified universe, the
+    candidate table and a review list.
+
+    Command-line options (one required):
+        --limit: Pilot the first N ETF listings.
+        --all: Verify all ETF listings.
+        --tickers: Pilot selected ETF tickers.
+
+    Returns:
+        None. Results are written to data/processed/etf_universe/ric_verification/.
+
+    Raises:
+        ValueError: If columns are missing, listing IDs are not unique, or
+            unknown tickers are requested.
     """
     parser = argparse.ArgumentParser()
 
