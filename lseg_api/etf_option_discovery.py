@@ -5,6 +5,11 @@ An LSEG session must already be open.
 
 Only records with put/call type, strike, expiration,
 and a valid option RIC are accepted.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations
