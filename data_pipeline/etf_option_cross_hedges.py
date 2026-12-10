@@ -1,4 +1,3 @@
-
 """ETF option cross hedges: selection and expiration stress tests.
 
 The caller must open the LSEG session before retrieval.
@@ -27,7 +26,15 @@ from data_pipeline.horizon_option_selection import (
 
 @dataclass(frozen=True)
 class OptionLeg:
-    """Represent OptionLeg within the hedge research workflow.
+    """One leg of an option structure.
+
+    Attributes:
+        ric: Reuters Instrument Code of the option contract.
+        right: "put" or "call".
+        side: +1 for a long leg (bought at ask), -1 for a short leg (sold at bid).
+        strike: Strike price.
+        premium: Premium per share (ask for long legs, bid for short legs).
+        expiry: Expiration date.
     """
     ric: str
     right: str
@@ -39,14 +46,24 @@ class OptionLeg:
 
 @dataclass(frozen=True)
 class ETFOptionStructure:
-    """Represent ETFOptionStructure within the hedge research workflow.
+    """A named combination of option legs on an ETF sharing one expiry.
+
+    Attributes:
+        name: Structure name (for example "bear_put_spread").
+        legs: Option legs of the structure.
+        multiplier: Shares per option contract.
     """
     name: str
     legs: tuple[OptionLeg, ...]
     multiplier: int = 100
 
     def __post_init__(self):
-        """Handle the internal post init step.
+        """Validate the structure right after the dataclass is created.
+
+        Raises:
+            ValueError: If the multiplier or legs are invalid, the legs have
+                different expiries, or a leg has an invalid right, side, strike or
+                premium.
         """
         if self.multiplier < 1 or not self.legs:
             raise ValueError("Invalid multiplier or legs")
@@ -75,16 +92,24 @@ def normalize_option_quotes(
     max_spread: float,
 ) -> pd.DataFrame:
 
-    """Perform the normalize option quotes operation for this research workflow.
+    """Clean option quotes and keep the eligible, sufficiently liquid ones.
+
+    Standardizes RIC, expiry, put/call flag and numeric fields, then keeps
+    quotes with positive strike and bid, ask not below bid, expiry within the
+    window and a relative bid-ask spread of at most max_spread.
 
     Args:
-        quotes: Input to the normalize_option_quotes operation.
-        target_date: Input to the normalize_option_quotes operation.
-        max_days_after: Input to the normalize_option_quotes operation.
-        max_spread: Input to the normalize_option_quotes operation.
+        quotes: Raw option quotes with RIC, CallPutOption, StrikePrice,
+            ExpiryDate, BID and ASK.
+        target_date: Earliest allowed expiry date.
+        max_days_after: Maximum number of days after target_date for the expiry.
+        max_spread: Maximum relative bid-ask spread (spread / mid price).
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Filtered quotes with added "right" and "spread" columns.
+
+    Raises:
+        ValueError: If required columns are missing.
     """
     required = {
         "RIC",
@@ -169,7 +194,30 @@ def select_etf_option_structures(
     max_days_after: int = 90,
     max_spread: float = 0.10,
 ) -> dict[str, ETFOptionStructure]:
-    """Select up to three bearish ETF option structures."""
+    """Select up to three bearish ETF option structures.
+
+    Looks for a long put, a bear put spread and a bear call credit spread on
+    the first expiry that offers the most structures. Strikes are chosen close
+    to 95%/85% (puts) and 100%/110% (calls) of the ETF spot price. Contract
+    multipliers must be verified unless assume_standard_contracts is set.
+
+    Args:
+        quotes: Option quotes with bid, ask, strike, expiry and right.
+        etf_spot: Current ETF price.
+        target_date: Earliest allowed expiry date.
+        multiplier: Required shares per contract.
+        assume_standard_contracts: If True, accept contracts without a verified
+            multiplier (research-only assumption).
+        max_days_after: Maximum days after target_date for the expiry.
+        max_spread: Maximum relative bid-ask spread.
+
+    Returns:
+        dict[str, ETFOptionStructure]: Structure name mapped to the structure.
+
+    Raises:
+        ValueError: If the spot or spread limit is invalid, no eligible quotes
+            or standard contracts exist, or no suitable put is found.
+    """
 
     if not isfinite(etf_spot) or etf_spot <= 0:
         raise ValueError("Invalid ETF price")
@@ -243,17 +291,20 @@ def select_etf_option_structures(
         min_strike=None,
         max_strike=None,
     ):
-        """Perform the pick operation for this research workflow.
+        """Pick the option closest to a target strike fraction.
+
+        Candidates are ranked by the distance of strike/spot to the target
+        fraction plus a small penalty for the bid-ask spread.
 
         Args:
-            group: Input to the pick operation.
-            right: Input to the pick operation.
-            target_fraction: Input to the pick operation.
-            min_strike: Input to the pick operation.
-            max_strike: Input to the pick operation.
+            group: Quotes of one expiry.
+            right: "put" or "call".
+            target_fraction: Target strike as a fraction of the ETF spot.
+            min_strike: If given, only strikes above this value are allowed.
+            max_strike: If given, only strikes below this value are allowed.
 
         Returns:
-            Computed result or status for the caller.
+            pandas.Series | None: Best matching quote, or None if none qualifies.
         """
         candidates = group.loc[
             group["right"].eq(right)
@@ -328,15 +379,17 @@ def select_etf_option_structures(
         ).date()
 
         def leg(row, side, right):
-            """Perform the leg operation for this research workflow.
+            """Build an option leg from a quote row.
+
+            Long legs use the ask price, short legs the bid price.
 
             Args:
-                row: Input to the leg operation.
-                side: Input to the leg operation.
-                right: Input to the leg operation.
+                row: Quote row with RIC, StrikePrice, BID and ASK.
+                side: +1 for long, -1 for short.
+                right: "put" or "call".
 
             Returns:
-                Computed result or status for the caller.
+                OptionLeg: The leg with the enclosing expiry date.
             """
             return OptionLeg(
                 ric=str(row["RIC"]),
@@ -417,8 +470,28 @@ def retrieve_etf_option_structures(
 ) -> dict[str, ETFOptionStructure]:
     """Retrieve option structures for any ETF RIC.
 
-    The caller must already have an open LSEG session.
-    No ETF-specific identifier mappings are required.
+    The caller must already have an open LSEG session. No ETF-specific
+    identifier mappings are required. The option chain is discovered (with a
+    fallback to the standard chain), restricted to the requested window,
+    quoted, filtered for liquidity (historical fallback quotes are excluded)
+    and then turned into structures.
+
+    Args:
+        etf_ric: Reuters Instrument Code of the ETF.
+        etf_spot: Current ETF price.
+        target_date: Earliest allowed option expiry.
+        max_spread: Maximum relative bid-ask spread.
+        assume_standard_contracts: Accept unverified contract multipliers
+            (research-only assumption).
+        multiplier: Required shares per contract.
+        max_days_after: Window length in days (1 to 365).
+
+    Returns:
+        dict[str, ETFOptionStructure]: Structure name mapped to the structure.
+
+    Raises:
+        ValueError: If the window is invalid or no contracts, expiries, quotes
+            or liquid options are available.
     """
 
     from lseg_api.options import (
@@ -688,8 +761,31 @@ def option_cross_hedge_stresses(
 ) -> pd.DataFrame:
     """Calculate stock plus ETF-option expiration P&L.
 
-    Option counts approximate initial beta-adjusted
-    delta coverage; no actual option Greeks are inferred.
+    Option counts approximate initial beta-adjusted delta coverage; no actual
+    option Greeks are inferred. Stock and ETF shocks are applied separately
+    to preserve basis risk.
+
+    Args:
+        stock_spot: Current stock price.
+        shares: Number of shares held.
+        etf_spot: Current ETF price.
+        beta: Beta of the stock to the ETF.
+        structures: Option structures from the selection step.
+        assumed_abs_net_delta: Fallback absolute net delta per structure.
+        option_net_deltas: Net delta per structure name (bearish, negative);
+            if None, the assumed delta is used.
+        hedge_fractions: Fractions of the beta-adjusted exposure to hedge.
+        stock_shocks: Stock return scenarios.
+        etf_shocks: ETF return scenarios.
+        fee_per_contract: Fee per option contract and leg.
+
+    Returns:
+        pandas.DataFrame: One row per structure, hedge fraction and shock pair
+        with contracts, premium cash flow, intrinsic payoff, fees and P&L.
+
+    Raises:
+        ValueError: If any input is invalid, structures are missing or a net
+            delta is missing or not bearish.
     """
 
     if not isinstance(shares, int) or shares <= 0:
