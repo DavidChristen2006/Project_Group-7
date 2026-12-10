@@ -1,4 +1,3 @@
-
 """Research-only, point-in-time-label hedge policy evaluation.
 
 Can optimise net Hedge Improvement alone, or an explicitly weighted
@@ -49,16 +48,19 @@ KEY = ["Decision Date", "Hedge Horizon Days", "Strategy"]
 
 
 def build_models() -> dict[str, Pipeline]:
-    """Construct models from the supplied inputs.
+    """Build the candidate regression pipelines.
 
     Returns:
-        Computed result or status for the caller.
+        dict[str, Pipeline]: Model name mapped to an unfitted scikit-learn
+            pipeline (OLS, Ridge, Lasso, Elastic Net, PCR, PLS, Random
+            Forest, Gradient Boosting and XGBoost).
     """
     def preprocessing():
-        """Perform the preprocessing operation for this research workflow.
+        """Create the shared feature preprocessor.
 
         Returns:
-            Computed result or status for the caller.
+            ColumnTransformer: Median imputation and standardisation of numeric
+                features, one-hot encoding of categorical features.
         """
         return ColumnTransformer([
             ("numeric", Pipeline([
@@ -72,13 +74,13 @@ def build_models() -> dict[str, Pipeline]:
         ], sparse_threshold=0.0)
 
     def model(regressor):
-        """Perform the model operation for this research workflow.
+        """Wrap a regressor in the shared preprocessing pipeline.
 
         Args:
-            regressor: Input to the model operation.
+            regressor: Unfitted scikit-learn regressor.
 
         Returns:
-            Computed result or status for the caller.
+            Pipeline: Preprocessing step followed by ``regressor``.
         """
         return Pipeline([
             ("preprocessing", preprocessing()),
@@ -152,14 +154,22 @@ def validate_dataset(
     drawdown_weight: float = 0.0,
 ) -> pd.DataFrame:
 
-    """Validate dataset against the expected constraints.
+    """Validate the candidate dataset and add the decision utility.
+
+    Checks required columns, dates, finite values, duplicates and the
+    consistency of recorded returns and drawdowns, then computes
+    ``Drawdown Improvement`` and ``Decision Utility``. Raises ``ValueError``
+    if a check fails.
 
     Args:
-        data: Input to the validate_dataset operation.
-        drawdown_weight: Input to the validate_dataset operation.
+        data (pd.DataFrame): Raw candidate dataset.
+        drawdown_weight (float): Non-negative weight of the drawdown
+            improvement in the utility. 0.0 uses the hedge improvement alone.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Validated copy sorted by decision date, horizon and
+            strategy, including ``Drawdown Improvement`` and
+            ``Decision Utility``.
     """
     if not np.isfinite(drawdown_weight) or drawdown_weight < 0:
         raise ValueError(
@@ -353,15 +363,21 @@ def chronological_fold(
     *,
     final_test_start,
 ):
-    """Perform the chronological fold operation for this research workflow.
+    """Split the data into training and test rows for one decision date.
+
+    Dates before ``final_test_start`` belong to the validation phase, later
+    ones to the test phase. Training uses only decisions whose outcomes were
+    already known before the cutoff.
 
     Args:
-        data: Input to the chronological_fold operation.
-        decision_date: Input to the chronological_fold operation.
-        final_test_start: Input to the chronological_fold operation.
+        data (pd.DataFrame): Validated dataset.
+        decision_date: Decision date to predict.
+        final_test_start: First date of the test phase.
 
     Returns:
-        Computed result or status for the caller.
+        tuple: ``(train, test, phase, cutoff)`` with the training rows, the
+            candidates of ``decision_date``, the phase label ("Validation"
+            or "Test") and the exclusive training cutoff date.
     """
     date = pd.Timestamp(
         decision_date
@@ -396,14 +412,16 @@ def chronological_fold(
 
 
 def mean_benchmark(train, test):
-    """Perform the mean benchmark operation for this research workflow.
+    """Predict the utility with the historical mean per horizon and strategy.
+
+    Falls back to the overall training mean for unseen combinations.
 
     Args:
-        train: Input to the mean_benchmark operation.
-        test: Input to the mean_benchmark operation.
+        train (pd.DataFrame): Training rows with ``Decision Utility``.
+        test (pd.DataFrame): Candidates to predict.
 
     Returns:
-        Computed result or status for the caller.
+        np.ndarray: One prediction per row of ``test``.
     """
     groups = [
         "Hedge Horizon Days",
@@ -430,13 +448,20 @@ def mean_benchmark(train, test):
 
 
 def score_decisions(predictions):
-    """Perform the score decisions operation for this research workflow.
+    """Score the strategy chosen by each model on every decision.
+
+    For each phase, decision date, horizon and model, the strategy with the
+    highest prediction is chosen (ties go to "No Hedge") and its actual
+    utility is compared with the best available strategy.
 
     Args:
-        predictions: Input to the score_decisions operation.
+        predictions (pd.DataFrame): Candidate forecasts with ``Predicted``
+            and ``Actual`` values.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per decision and model with the selected and
+            best strategy, regret, whether the choice was optimal and the
+            realised hedge and drawdown improvements.
     """
     group_keys = [
         "Phase",
@@ -532,19 +557,28 @@ def run_walkforward(
     drawdown_weight=0.0,
     estimators=None,
 ):
-    """Perform the run walkforward operation for this research workflow.
+    """Run the chronological walk-forward evaluation for all models.
+
+    For each decision date in the validation and test window, every model is
+    fitted on earlier, already matured outcomes and predicts the candidates.
+    A historical-mean and a "No Hedge" benchmark are recorded as well.
 
     Args:
-        dataset: Input to the run_walkforward operation.
-        validation_start: Input to the run_walkforward operation.
-        test_start: Input to the run_walkforward operation.
-        test_end: Input to the run_walkforward operation.
-        min_training_dates: Input to the run_walkforward operation.
-        drawdown_weight: Input to the run_walkforward operation.
-        estimators: Input to the run_walkforward operation.
+        dataset (pd.DataFrame): Candidate dataset to validate and use.
+        validation_start (str): First decision date of the validation phase.
+        test_start (str): First decision date of the test phase.
+        test_end (str): Last decision date evaluated.
+        min_training_dates (int): Minimum number of distinct training
+            decision dates required per fold.
+        drawdown_weight (float): Weight of the drawdown improvement in the
+            utility.
+        estimators (dict | None): Models to evaluate. Uses ``build_models()``
+            if None.
 
     Returns:
-        Computed result or status for the caller.
+        tuple: ``(predictions, recommendations, folds)`` as DataFrames with
+            the candidate forecasts, the scored decisions and a log of the
+            training folds.
     """
     frame = validate_dataset(
         dataset,
@@ -795,13 +829,15 @@ def run_walkforward(
 
 
 def summarize_recommendations(recommendations):
-    """Perform the summarize recommendations operation for this research workflow.
+    """Summarise the scored decisions per phase, horizon and model.
 
     Args:
-        recommendations: Input to the summarize_recommendations operation.
+        recommendations (pd.DataFrame): Output of ``score_decisions``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Number of decisions, mean hedge and drawdown
+            improvement, mean utility, mean regret, optimal-choice rate and
+            "No Hedge" choice rate.
     """
     return recommendations.groupby(
         [
@@ -851,13 +887,17 @@ def summarize_recommendations(recommendations):
 
 
 def summarize_prediction_accuracy(predictions):
-    """Perform the summarize prediction accuracy operation for this research workflow.
+    """Compute the forecast error per phase, horizon and model.
+
+    Only real forecasts are used; static and known-zero baseline rows are
+    excluded.
 
     Args:
-        predictions: Input to the summarize_prediction_accuracy operation.
+        predictions (pd.DataFrame): Output of ``run_walkforward``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Number of forecasts, number of decision dates and mean
+            absolute error (MAE).
     """
     forecast = predictions.loc[
         predictions["Prediction Kind"].eq(
@@ -897,14 +937,19 @@ def choose_on_validation(
     summary,
     min_validation_decisions=10,
 ):
-    """Perform the choose on validation operation for this research workflow.
+    """Pick the best model per horizon from the validation summary.
+
+    The model with the lowest mean regret wins, provided it has enough
+    validation decisions. Ties favour "No Hedge", then "Historical Mean".
 
     Args:
-        summary: Input to the choose_on_validation operation.
-        min_validation_decisions: Input to the choose_on_validation operation.
+        summary (pd.DataFrame): Output of ``summarize_recommendations``.
+        min_validation_decisions (int): Minimum number of decisions a model
+            needs to be eligible.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per horizon with the selected model (or None)
+            and a selection status.
     """
     rows = []
 
