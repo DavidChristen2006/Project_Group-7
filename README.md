@@ -75,7 +75,7 @@ On Windows, `py -m streamlit run hedging_app.py` also works. The app resolves al
 | `models/` | Stock metadata |
 | `six_horizon_ml.py`, `train_nine_candidate_models.py`, `risk_aware_hedge.py`, `broad_equity_six_horizon.py` | Six-horizon training, model selection and inference |
 | `tests/` | Automated tests |
-| `docs/` | Documentation, including the declaration of AI use |
+| `DECLARATION_of_AI_Use.pdf` | Reflection, including the declaration of AI use |
 
 ## Tests
 
