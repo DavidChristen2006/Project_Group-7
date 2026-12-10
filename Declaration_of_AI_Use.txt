@@ -142,6 +142,7 @@ Claude / Sonnet 5.5	    Understanding processes, docstrings,        Documentatio
                         video script, and animations	
 
 
+Citations:
 OpenAI. (2026). ChatGPT (GPT-6.2) [Large language model]. https://chatgpt.com
 Anthropic. (2026). Claude (Sonnet 5.5) [Large language model]. https://claude.ai
 
