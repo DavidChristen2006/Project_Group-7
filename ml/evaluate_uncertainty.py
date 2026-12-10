@@ -1,7 +1,12 @@
-"""ml/evaluate_uncertainty.py: hedge research implementation.
+"""Evaluate uncertainty-adjusted hedge recommendations against the originals.
 
-Functions are documented at their point of definition.
+Makes the predicted maximum drawdown more conservative by a margin taken
+from earlier, completed out-of-sample prediction errors, and compares the
+resulting policy with the original one under the same risk limit.
 Historical outputs are research estimates, not executable orders.
+
+Run with --evaluation-dir, --dataset and optionally --max-drawdown,
+--confidence and --min-samples.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -26,13 +31,13 @@ from ml.risk_return_recommender import (
 
 
 def resolve_path(path):
-    """Perform the resolve path operation for this research workflow.
+    """Resolve a path against the project root if it is relative.
 
     Args:
-        path: Input to the resolve_path operation.
+        path: Absolute or project-relative path.
 
     Returns:
-        Computed result or status for the caller.
+        pathlib.Path: The absolute path.
     """
     path = Path(path)
     if path.is_absolute():
@@ -46,16 +51,25 @@ def adjust_risk_predictions(
     confidence=0.90,
     min_samples=10,
 ):
-    """Perform the adjust risk predictions operation for this research workflow.
+    """Make maximum-drawdown predictions more conservative using past errors.
+
+    For each decision date, horizon and model, the margin is the chosen
+    quantile of the adverse errors (predicted minus actual drawdown) of
+    earlier decisions whose outcomes were already known. With fewer than
+    min_samples such errors, the prediction is left unchanged.
 
     Args:
-        predictions: Input to the adjust_risk_predictions operation.
-        unhedged: Input to the adjust_risk_predictions operation.
-        confidence: Input to the adjust_risk_predictions operation.
-        min_samples: Input to the adjust_risk_predictions operation.
+        predictions: Walk-forward predictions with Target, Predicted and Actual.
+        unhedged: Unhedged outcomes providing the outcome dates.
+        confidence: Quantile of the adverse errors used as margin.
+        min_samples: Minimum number of past errors needed for calibration.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pandas.DataFrame, pandas.DataFrame]: The adjusted predictions and
+        a calibration table with sample count, calibration flag and margin.
+
+    Raises:
+        ValueError: If outcome dates are missing for risk predictions.
     """
     adjusted = predictions.copy()
 
@@ -166,17 +180,19 @@ def evaluate_comparison(
     confidence,
     min_samples,
 ):
-    """Perform the evaluate comparison operation for this research workflow.
+    """Compare the original and the uncertainty-adjusted policy.
 
     Args:
-        predictions: Input to the evaluate_comparison operation.
-        unhedged: Input to the evaluate_comparison operation.
-        risk_limit: Input to the evaluate_comparison operation.
-        confidence: Input to the evaluate_comparison operation.
-        min_samples: Input to the evaluate_comparison operation.
+        predictions: Walk-forward predictions.
+        unhedged: Unhedged outcomes.
+        risk_limit: Maximum tolerated drawdown magnitude (for example 0.10).
+        confidence: Quantile of past errors used for the risk margin.
+        min_samples: Minimum number of past errors needed for calibration.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pandas.DataFrame, pandas.DataFrame, pandas.DataFrame]: Detailed
+        decisions of both policies, a per-model and policy summary (percent
+        values) and the calibration table.
     """
     adjusted, calibration = adjust_risk_predictions(
         predictions,
