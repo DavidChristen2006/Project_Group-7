@@ -1,6 +1,8 @@
-"""ml/consolidate_candidate_dataset.py: hedge research implementation.
+"""Consolidate the AAPL candidate backtests into one machine-learning dataset.
 
-Functions are documented at their point of definition.
+Collects the matching 21-day candidate experiments, validates and
+deduplicates them, builds features and targets and saves the dataset
+tables with a manifest to data/processed/ml_datasets/aapl_h21/.
 Historical outputs are research estimates, not executable orders.
 
 AI use:
@@ -126,11 +128,17 @@ def load_experiments(
 
     """Load experiments from stored research artifacts.
 
+    Reads each experiment file, checks the required columns, normalizes dates
+    and candidate IDs and records the source experiment.
+
     Args:
-        paths: Input to the load_experiments operation.
+        paths: Paths of the candidate result files to load.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: All experiment rows combined.
+
+    Raises:
+        ValueError: If required columns are missing or no experiments exist.
     """
     frames = []
 
@@ -183,13 +191,22 @@ def validate_and_deduplicate(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    """Validate and deduplicate against the expected constraints.
+    """Validate the candidate rows and remove consistent duplicates.
+
+    Checks underlying, horizon, identifiers, targets and dates. Duplicates
+    describe the same position on the same date; they are removed only if
+    their entry characteristics and outcomes agree, never silently chosen.
 
     Args:
-        df: Input to the validate_and_deduplicate operation.
+        df: Combined experiment rows.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Unique candidates, sorted and re-indexed.
+
+    Raises:
+        ValueError: If the underlying or horizon is unexpected, identifiers or
+            targets are missing or non-finite, an outcome precedes its decision
+            date, or duplicates conflict.
     """
     if not df["Underlying RIC"].eq("AAPL.O").all():
         raise ValueError("Unexpected underlying RIC.")
@@ -309,13 +326,16 @@ def build_features(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    """Construct features from the supplied inputs.
+    """Construct the model features from the candidate rows.
+
+    Adds moneyness ratios, flags for short legs and strategy dummy variables
+    to the numeric features. Missing values are kept.
 
     Args:
-        df: Input to the build_features operation.
+        df: Validated candidate rows.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: The feature table.
     """
     features = df[NUMERIC_FEATURES].copy()
 
