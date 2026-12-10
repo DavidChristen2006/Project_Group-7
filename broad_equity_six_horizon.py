@@ -10,6 +10,11 @@ No historical option returns are invented. Results and models are written to
 
 Usage:
     py broad_equity_six_horizon.py --train
+    
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code.
+    Tools, scope and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations
