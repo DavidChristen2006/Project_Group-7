@@ -29,9 +29,9 @@ Form options: planning period of 1, 3, 6 or 12 months (or a custom number of tra
 
 1. Install **Python 3.11 or newer**.
 2. Open a terminal in the project folder and install the dependencies:
-
+   '''bash
    python -m pip install -r requirements.txt
-
+   '''
 3. **LSEG access (needed for live data).** Start LSEG Workspace and sign in with an account that has the required data entitlements. The app opens the default session with `ld.open_session()`. If your setup needs a configuration file, keep your own `lseg-data.config.json` out of version control (it is listed in `.gitignore`).
 4. **Data files.** The project's data and trained models are stored in `data/` and are not part of the source code. Obtain them from the GitHub repository via **Git LFS** (`git lfs install`, then `git lfs pull`) or from the `data.zip` provided by the team, and keep the original folder structure (`data/processed/...`). Without them the live hedge tabs still work, but model guidance and the research library report what is missing instead of showing results. LSEG data are licensed and must not be redistributed.
 
