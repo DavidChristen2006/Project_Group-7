@@ -1,6 +1,8 @@
-"""lseg_api/options.py: hedge research implementation.
+"""Select, price and rank LSEG option contracts for hedging.
 
-Functions are documented at their point of definition.
+Retrieves option chains for an underlying, adds quotes and locally
+computed Black-Scholes-Merton analytics, filters illiquid contracts and
+ranks puts and calls by strike, delta, expiry, spread and premium.
 Historical outputs are research estimates, not executable orders.
 
 AI use:
@@ -22,16 +24,20 @@ def get_option_chain(
     maximum_strike=None,
     max_results=2000
 ):
-    """Get option chain from the current context.
+    """Search LSEG for the option contracts of an underlying.
+
+    Optionally limits the strike range and orders the result by expiry date
+    and strike.
 
     Args:
-        underlying_ric: Input to the get_option_chain operation.
-        minimum_strike: Input to the get_option_chain operation.
-        maximum_strike: Input to the get_option_chain operation.
-        max_results: Input to the get_option_chain operation.
+        underlying_ric (str): RIC of the underlying stock.
+        minimum_strike (float | None): Lowest strike to include.
+        maximum_strike (float | None): Highest strike to include.
+        max_results (int): Maximum number of contracts requested.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Contracts with RIC, call/put type, strike, expiry date,
+            underlying RIC and exchange name.
     """
     filters = [
         "SearchAllCategoryv2 eq 'Options'",
@@ -77,16 +83,25 @@ def select_put_option(
     hedge_horizon_days,
     target_strike_pct=0.90
 ):
-    """Perform the select put option operation for this research workflow.
+    """Select the put closest to a target strike at the horizon expiry.
+
+    The horizon in trading sessions is converted to calendar days (365/252)
+    from today. Among puts expiring on or after that date, the one with the
+    smallest expiry distance and then the smallest strike distance from
+    ``current_price * target_strike_pct`` is returned.
 
     Args:
-        options: Input to the select_put_option operation.
-        current_price: Input to the select_put_option operation.
-        hedge_horizon_days: Input to the select_put_option operation.
-        target_strike_pct: Input to the select_put_option operation.
+        options (pd.DataFrame): Option contracts with call/put type, expiry
+            date and strike.
+        current_price (float): Current price of the underlying.
+        hedge_horizon_days (int): Hedge horizon in trading sessions.
+        target_strike_pct (float): Target strike as a share of the price.
 
     Returns:
-        Computed result or status for the caller.
+        pd.Series: The selected put contract.
+
+    Raises:
+        ValueError: If no put expires on or after the horizon.
     """
     data = options.copy()
 
@@ -148,11 +163,20 @@ def select_put_option(
 
 
 def add_option_market_data(options, batch_size=50):
-    """Retrieve BID, ASK and UTC quote clock together.
+    """Retrieve BID, ASK and the UTC quote time for option contracts.
 
-    QUOTIM is a UTC time of day, not a complete event datetime.
-    QuoteRetrievedUTC records when the local snapshot returned.
-    If QUOTIM is unsupported, BID/ASK retrieval still works.
+    ``QUOTIM`` is a UTC time of day, not a complete datetime.
+    ``QuoteRetrievedUTC`` records when the local snapshot returned. If
+    ``QUOTIM`` is unsupported, BID and ASK are still retrieved. Failed
+    batches are skipped.
+
+    Args:
+        options (pd.DataFrame): Contracts with a ``RIC`` column.
+        batch_size (int): Number of RICs requested at once.
+
+    Returns:
+        pd.DataFrame: The contracts with ``BID``, ``ASK``, ``QUOTIM`` and
+            ``QuoteRetrievedUTC``; missing values are NA.
     """
     from datetime import datetime, timezone
 
@@ -276,16 +300,23 @@ def add_option_analytics(
     risk_free_rate,
     dividend_yield
 ):
-    """Perform the add option analytics operation for this research workflow.
+    """Add implied volatility and Greeks calculated locally.
+
+    Uses the mid of bid and ask and a Black-Scholes-Merton calculation.
+    Contracts that are expired, have invalid quotes or fail the calculation
+    are skipped. Adds ``Implied Volatility``, ``Delta``, ``Gamma``,
+    ``Theta``, ``Vega`` and ``Analytics Source``.
 
     Args:
-        options: Input to the add_option_analytics operation.
-        current_price: Input to the add_option_analytics operation.
-        risk_free_rate: Input to the add_option_analytics operation.
-        dividend_yield: Input to the add_option_analytics operation.
+        options (pd.DataFrame): Contracts with BID, ASK, expiry date, strike
+            and call/put type.
+        current_price (float): Current price of the underlying.
+        risk_free_rate (float): Risk-free interest rate.
+        dividend_yield (float): Dividend yield of the underlying.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Contracts with valid analytics, or an empty table with
+            the same columns if none qualify.
     """
     results = []
 
@@ -370,14 +401,18 @@ def filter_liquid_options(
     options,
     max_spread_pct=0.10
 ):
-    """Perform the filter liquid options operation for this research workflow.
+    """Keep options with valid quotes and a narrow bid-ask spread.
+
+    Requires a positive bid and ask and adds ``Mid Price``,
+    ``Bid-Ask Spread`` and ``Spread %`` (spread divided by mid price).
 
     Args:
-        options: Input to the filter_liquid_options operation.
-        max_spread_pct: Input to the filter_liquid_options operation.
+        options (pd.DataFrame): Contracts with ``BID`` and ``ASK``.
+        max_spread_pct (float): Largest accepted spread as a share of the
+            mid price (0.10 means 10 %).
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: The liquid contracts with the added columns.
     """
     data = options.copy()
 
@@ -417,18 +452,28 @@ def rank_put_options(
     target_strike_pct,
     target_delta,
     selection_mode="balanced"):
-    """Perform the rank put options operation for this research workflow.
+    """Rank puts by closeness to the target strike, delta, expiry and cost.
+
+    Only puts expiring on or after the horizon (trading sessions converted
+    to calendar days) are used. A score, where lower is better, combines the
+    distances to the target strike, delta and expiry with the spread and
+    the premium (ask divided by price). ``selection_mode`` sets the weights.
 
     Args:
-        options: Input to the rank_put_options operation.
-        current_price: Input to the rank_put_options operation.
-        hedge_horizon_days: Input to the rank_put_options operation.
-        target_strike_pct: Input to the rank_put_options operation.
-        target_delta: Input to the rank_put_options operation.
-        selection_mode: Input to the rank_put_options operation.
+        options (pd.DataFrame): Contracts with analytics, ``ASK`` and
+            ``Spread %``.
+        current_price (float): Current price of the underlying.
+        hedge_horizon_days (int): Hedge horizon in trading sessions.
+        target_strike_pct (float): Target strike as a share of the price.
+        target_delta (float): Target delta of the put.
+        selection_mode (str): "strike", "delta" or "balanced".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Puts sorted by ``Selection Score``, best first.
+
+    Raises:
+        ValueError: If no put expires on or after the horizon, or the mode
+            is not valid.
     """
     data = options.copy()
 
@@ -488,17 +533,25 @@ def rank_call_options(
     hedge_horizon_days,
     target_strike_pct=1.10,
     target_delta=0.25):
-    """Perform the rank call options operation for this research workflow.
+    """Rank calls by closeness to the target strike and delta.
+
+    Only calls expiring on or after the horizon (trading sessions converted
+    to calendar days) are used. The score, where lower is better, combines
+    the distances to the target expiry, strike and delta with the spread.
 
     Args:
-        options: Input to the rank_call_options operation.
-        current_price: Input to the rank_call_options operation.
-        hedge_horizon_days: Input to the rank_call_options operation.
-        target_strike_pct: Input to the rank_call_options operation.
-        target_delta: Input to the rank_call_options operation.
+        options (pd.DataFrame): Contracts with analytics, ``BID`` and
+            ``Spread %``.
+        current_price (float): Current price of the underlying.
+        hedge_horizon_days (int): Hedge horizon in trading sessions.
+        target_strike_pct (float): Target strike as a share of the price.
+        target_delta (float): Target delta of the call.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Calls sorted by ``Selection Score``, best first.
+
+    Raises:
+        ValueError: If no call expires on or after the horizon.
     """
     data = options.copy()
 
@@ -540,18 +593,26 @@ def rank_call_options_same_expiry(
     target_strike_pct=1.10,
     target_delta=0.25,
     selection_mode="balanced"):
-    """Perform the rank call options same expiry operation for this research workflow.
+    """Rank calls that expire on the same date as the selected put.
+
+    The score, where lower is better, combines the distances to the target
+    strike and delta with the spread and the premium (bid divided by
+    price). ``selection_mode`` sets the weights.
 
     Args:
-        options: Input to the rank_call_options_same_expiry operation.
-        current_price: Input to the rank_call_options_same_expiry operation.
-        expiry_date: Input to the rank_call_options_same_expiry operation.
-        target_strike_pct: Input to the rank_call_options_same_expiry operation.
-        target_delta: Input to the rank_call_options_same_expiry operation.
-        selection_mode: Input to the rank_call_options_same_expiry operation.
+        options (pd.DataFrame): Contracts with analytics, ``BID`` and
+            ``Spread %``.
+        current_price (float): Current price of the underlying.
+        expiry_date: Expiry date the calls must have.
+        target_strike_pct (float): Target strike as a share of the price.
+        target_delta (float): Target delta of the call.
+        selection_mode (str): "strike", "delta" or "balanced".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Calls sorted by ``Selection Score``, best first.
+
+    Raises:
+        ValueError: If no call has that expiry or the mode is not valid.
     """
     data = options.copy()
 
