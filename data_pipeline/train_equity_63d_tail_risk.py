@@ -1,4 +1,3 @@
-
 """Train exploratory 63-day loss-breach probability classifiers.
 
 No LSEG requests or modifications to existing prices, features, and targets.
@@ -63,7 +62,19 @@ def verify_frozen_split(
     split: pd.DataFrame,
     name: str,
 ) -> None:
-    """Ensure sample keys match the completed regression benchmark."""
+    """Ensure sample keys match the completed regression benchmark.
+
+    Args:
+        split: Data split (train, validation or test) with the key columns.
+        name: Split name, used to find the stored "<name>_sample_keys.csv".
+
+    Returns:
+        None.
+
+    Raises:
+        FileNotFoundError: If the stored key file does not exist.
+        AssertionError: If the keys differ from the frozen benchmark split.
+    """
 
     path = BASELINE_DIR / f"{name}_sample_keys.csv"
 
@@ -88,13 +99,13 @@ def verify_frozen_split(
         )
 
     def sorted_keys(frame):
-        """Perform the sorted keys operation for this research workflow.
+        """Sort a key frame by the key columns for order-independent comparison.
 
         Args:
-            frame: Input to the sorted_keys operation.
+            frame: DataFrame containing the key columns.
 
         Returns:
-            Computed result or status for the caller.
+            pandas.DataFrame: Frame sorted by KEY with a fresh index.
         """
         return frame.sort_values(
             KEY
@@ -109,10 +120,12 @@ def verify_frozen_split(
 
 
 def make_models() -> dict[str, object]:
-    """Construct models from the supplied inputs.
+    """Construct the candidate classifiers.
 
     Returns:
-        Computed result or status for the caller.
+        dict[str, object]: Model name mapped to an unfitted estimator: a
+        training-prevalence baseline, a logistic regression and a histogram
+        gradient boosting model (the last two with median imputation).
     """
     return {
         "train_prevalence": DummyClassifier(
@@ -164,14 +177,18 @@ def probabilities(
     x: pd.DataFrame,
 ) -> np.ndarray:
 
-    """Perform the probabilities operation for this research workflow.
+    """Predict the probability of the positive class and validate it.
 
     Args:
-        model: Input to the probabilities operation.
-        x: Input to the probabilities operation.
+        model: Fitted binary classifier with classes [0, 1].
+        x: Feature matrix to score.
 
     Returns:
-        Computed result or status for the caller.
+        numpy.ndarray: Probability of class 1 for each row.
+
+    Raises:
+        ValueError: If the classes are not [0, 1] or any probability is
+            non-finite or outside [0, 1].
     """
     classes = list(model.classes_)
 
@@ -201,14 +218,18 @@ def probability_metrics(
     probs: np.ndarray,
 ) -> dict:
 
-    """Perform the probability metrics operation for this research workflow.
+    """Compute probability-quality metrics for binary labels.
 
     Args:
-        y: Input to the probability_metrics operation.
-        probs: Input to the probability_metrics operation.
+        y: True labels (0 or 1).
+        probs: Predicted probabilities of class 1.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Observations, events, prevalence, average precision, ROC AUC and
+        Brier score (NaN where undefined for a single-class sample).
+
+    Raises:
+        ValueError: If the labels are not binary.
     """
     if not np.isin(y, [0, 1]).all():
         raise ValueError("Labels must be binary")
@@ -242,15 +263,18 @@ def alert_metrics(
     cutoff: float,
 ) -> dict:
 
-    """Perform the alert metrics operation for this research workflow.
+    """Compute alert statistics for a probability cutoff.
+
+    An alert is raised where the predicted probability is at least the cutoff.
 
     Args:
-        y: Input to the alert_metrics operation.
-        probs: Input to the alert_metrics operation.
-        cutoff: Input to the alert_metrics operation.
+        y: True labels (0 or 1).
+        probs: Predicted probabilities of class 1.
+        cutoff: Probability threshold for raising an alert.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Alert count and rate, true/false positives, false negatives,
+        recall and precision (NaN where the denominator is zero).
     """
     alerted = probs >= cutoff
 
@@ -300,7 +324,16 @@ def choose_validation_threshold(
 ) -> tuple[float, dict]:
     """Maximize recall subject to the validation alert budget.
 
-    Tied probability scores are kept together.
+    Tied probability scores are kept together. Ties in recall are broken by
+    higher precision, then by fewer alerts.
+
+    Args:
+        y: Validation labels (0 or 1).
+        probs: Predicted probabilities on the validation set.
+        alert_budget: Maximum share of observations that may raise an alert.
+
+    Returns:
+        tuple[float, dict]: The selected cutoff and its alert metrics.
     """
 
     order = np.argsort(
@@ -385,6 +418,18 @@ def choose_validation_threshold(
 def main() -> None:
 
     """Run the module entry point and its workflow.
+
+    Trains the candidate classifiers for each loss threshold, selects a model
+    on validation average precision, fixes an alert cutoff on validation data,
+    evaluates on the (reused, exploratory) test period and writes models,
+    CSV reports and the experiment specification.
+
+    Returns:
+        None. Results are written to data/processed/ml_baselines/equity_63d_tail_v1/.
+
+    Raises:
+        ValueError: If a feature is missing throughout training or the labels
+            of a target are degenerate.
     """
     panel = get_dataset(ROOT)
 
