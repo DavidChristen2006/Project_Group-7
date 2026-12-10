@@ -1,4 +1,3 @@
-
 """Equity Hedge Explorer: LSEG research-only live hedging interface.
 
 Run from the project root:
@@ -171,28 +170,28 @@ class StockOnlyInputs:
 
     @property
     def contracts(self) -> int:
-        """Perform the contracts operation for this research workflow.
+        """Number of option contracts (always 0 without a direct option).
 
         Returns:
-            Computed result or status for the caller. (always 0)
+            int: Always 0.
         """
         return 0
 
     @property
     def covered_shares(self) -> int:
-        """Perform the covered shares operation for this research workflow.
+        """Number of shares covered by option contracts (always 0).
 
         Returns:
-            Computed result or status for the caller. (always 0)
+            int: Always 0.
         """
         return 0
 
     @property
     def uncovered_shares(self) -> int:
-        """Perform the uncovered shares operation for this research workflow.
+        """Number of shares without option coverage (the whole position).
 
         Returns:
-            Computed result or status for the caller. (all shares)
+            int: The number of shares owned.
         """
         return self.shares
 
