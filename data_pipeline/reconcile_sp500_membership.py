@@ -1,4 +1,3 @@
-
 """Reconcile S&P 500 monthly membership using historical events.
 
 Creates a provisional membership candidate and audit files.
@@ -54,14 +53,18 @@ KVUE_EFFECTIVE_DATE = pd.Timestamp("2023-08-25")
 
 
 def parse_dates(frame, column):
-    """Perform the parse dates operation for this research workflow.
+    """Parse a column as normalized dates and check that none are missing.
 
     Args:
-        frame: Input to the parse_dates operation.
-        column: Input to the parse_dates operation.
+        frame: DataFrame containing the column.
+        column: Name of the date column.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Copy of the frame with the column as normalized
+        datetimes.
+
+    Raises:
+        ValueError: If any date is missing.
     """
     frame = frame.copy()
 
@@ -79,14 +82,19 @@ def parse_dates(frame, column):
 
 
 def clean_ids(frame, column):
-    """Perform the clean ids operation for this research workflow.
+    """Strip an identifier column and check that no value is blank.
+
+    The column is modified in place on the given frame.
 
     Args:
-        frame: Input to the clean_ids operation.
-        column: Input to the clean_ids operation.
+        frame: DataFrame containing the column.
+        column: Name of the identifier column.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: The same frame with stripped string identifiers.
+
+    Raises:
+        ValueError: If any value is missing or empty.
     """
     frame[column] = (
         frame[column]
@@ -107,6 +115,22 @@ def clean_ids(frame, column):
 
 def main():
     """Run the module entry point and its workflow.
+
+    Replays the S&P 500 joiner/leaver events from the first research date and
+    compares the result with the stored historical snapshots. It classifies
+    each decision date (observed match, provisional replay, official-event
+    correction candidate or unexplained mismatch), writes audit files and, if
+    no unresolved mismatches or redundant events exist, saves a provisional
+    reconciled membership candidate.
+
+    Returns:
+        None. Audit CSVs and the candidate parquet are written to
+        data/processed/historical_universe/reconciliation_candidate/.
+
+    Raises:
+        ValueError: If inputs are inconsistent, the Kenvue checks fail, unknown
+            RICs appear, membership counts are implausible or candidate keys
+            are duplicated.
     """
     hist = parse_dates(
         pd.read_parquet(HISTORY),
