@@ -6,14 +6,13 @@ during training; ``live_features`` fetches recent prices for live forecasts.
 No historical option returns are invented. Results and models are written to
 ``data/processed/ml_experiments/broad_equity_six_horizon_v1``.
 
-
 Usage:
     py broad_equity_six_horizon.py --train
-    
+
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
-    Tools, Extent and the team's own contribution are described in
-    detail in DECLARATION_of_AI_Use.txt.
+    Tools, Scope and the team's own contribution are described in
+    detail in DECLARATION_of_AI_Use.pdf.
 """
 
 from __future__ import annotations
@@ -334,7 +333,6 @@ def chronological_split(data):
     Raises:
         ValueError: If fewer than 15 decision dates exist or a part is empty
             after purging.
-        Computed result or status for the caller.
     """
     dates = sorted(
         data["Decision Date"].unique()
@@ -431,7 +429,6 @@ def checked_predict(model, x):
 
     Raises:
         ValueError: If the shape is wrong or a value is not finite.
-        Computed result or status for the caller.
     """
     prediction = np.asarray(
         model.predict(x),
@@ -1153,7 +1150,6 @@ def render_stock_risk(
     """Display stock risk in the user interface (Streamlit).
 
     Args:
-        snapshot: Result of ``get_snapshot``.
         snapshot: Result of ``get_snapshot``.
         appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
 
