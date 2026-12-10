@@ -1,103 +1,153 @@
-DECLARATION OF AI USE
-=====================
+# STATEMENT ON THE USE OF AI
 
-1. PURPOSE AND GENERAL EXTENT OF AI USE
----------------------------------------
+## 1. PURPOSE AND GENERAL SCOPE OF AI USAGE
 
-OpenAI's ChatGPT was used throughout the development of this project as a
-research, programming, analytical and documentation assistant. Its 
-contribution was substantial, particularly in the technical implementation 
-of the Python application. AI assistance extended beyond spelling correction, 
-language editing and isolated programming questions: it included the generation,
-revision and refactoring of complete code blocks and entire Python modules and
-test scripts.
+Throughout the development of this project, OpenAI’s ChatGPT (GPT-6.2) was utilized to support research, 
+programming, analysis, and documentation. The AI’s contribution was significant, particularly regarding 
+the technical implementation of the Python application. The AI’s assistance extended well beyond correcting 
+spelling, refining language, or answering isolated programming questions; it encompassed the creation, 
+revision, and refactoring of entire code blocks, complete Python modules, and test scripts.
 
-The project was developed through an iterative interaction between the
-project team and the AI assistant. Project requirements, implementation
-requests, feedback, execution results and error messages were provided to
-the assistant, which proposed methods, generated code and suggested
-revisions.
+The project emerged through an iterative exchange between the project team and the AI. Project requirements, 
+implementation objectives, feedback, execution results, and error messages were communicated to the AI, 
+which in turn proposed methods, generated code, and recommended revisions.
 
-2. AREAS OF AI ASSISTANCE
--------------------------
+However, the original project concept and the underlying financial framework were developed by the 
+project team without the use of AI. The AI ​​was subsequently brought in to translate this concept into 
+a technical architecture and then implement it as Python code.
 
-2.1 Project concept and architecture
-Extent: Low
+## 2. HUMAN CONTRIBUTION AND ORIGINAL PROJECT CONCEPT
 
-AI assisted with translating the intended hedging application into a
-technical architecture, structuring the project into modules, establishing
-a development roadmap and designing the research and application workflow.
-The proposed architecture covered data acquisition, preprocessing, option
-analytics, historical research, machine learning and the user interface.
+Prior to the use of AI, we, as the project team, independently developed the core concept: building an 
+application designed to help investors hedge existing stock positions against potential price declines 
+(drawdowns). The approach originally proposed by the team consisted of three main elements and one primary 
+data source:
 
-2.2 Literature review and financial methodology
-Extent: Moderate
+- Drawdown forecasting:** Using machine learning to identify and predict potential loss scenarios for a 
+given stock, based on relevant variables such as volatility, beta, and other financial metrics.
+- Hedging strategy recommendations:** Utilizing the forecasted scenarios to suggest appropriate hedging 
+strategies—specifically through the use of options, such as "at-the-money" (ATM) or "out-of-the-money" (OTM) 
+put options. This drew upon financial literature that primarily identified OLS regression, PCR, PLS, and 
+Elastic Net as suitable machine learning approaches.
+- Risk and performance comparison:** Calculating the maximum potential loss under various hedging strategies 
+and comparing these results against a reference scenario—one in which no hedging is applied and the market 
+remains stable or rises.
 
-The AI was given research papers and was used to help explain and interpret 
-financial and academic concepts relevant to the project. 
+From the outset, the team decided to use the LSEG API for data acquisition, as it was accessible through the 
+university.
 
-2.3 Data acquisition and preprocessing
-Extent: Extensive
+Beyond the initial concept, the project team retained responsibility for defining project objectives, 
+evaluating proposed approaches, making methodological decisions, assessing the relevance of AI-generated 
+suggestions, and determining which functionalities would ultimately be implemented. Furthermore, AI outputs 
+were evaluated through testing, comparisons with LSEG data, and plausibility checks.
 
-AI assisted in writing and revising Python code for retrieving market data
-through LSEG Workspace / the LSEG Data Library, discovering historical
-option instruments, screening eligible observations, managing cached data,
-preprocessing datasets and constructing historical hedging opportunities.
-It also assisted with handling missing or inconsistent observations,
-checking data coverage and resolving data retrieval errors.
+Consequently, ChatGPT (GPT-6.2) served as a technical and analytical support tool in the development and 
+execution of a project conceived independently by the team. ## 3. AREAS OF AI SUPPORT
 
-2.4 Financial calculations and hedging methodology
-Extent: Extensive
+### 3.1 Project Concept and Architecture
+**Extent: Limited**
 
-AI assisted with the design and implementation of financial calculations,
-including option valuation and implied-volatility calibration, hedging
-scenarios, hedging costs, risk measures and the comparison of potential
-hedging strategies. It also helped translate mathematical concepts into
-Python functions and identify potential numerical or methodological issues.
+The AI ​​(ChatGPT/ GPT-6.2) assisted in translating the hedging concept developed by the team into a technical 
+architecture, breaking the project down into modules, creating a development roadmap, and conceptualizing 
+the research and application process. The proposed architecture encompassed data acquisition, preprocessing, 
+options analytics, historical analysis, machine learning, and the user interface.
 
-2.5 Machine learning and historical research
-Extent: Extensive
+The underlying financial research question, the initial project objectives, and the preliminary conceptual 
+approach were defined by the project team and provided to the AI.
 
-AI assisted with feature and target construction, the implementation of
-machine learning training and evaluation routines, chronological data
-splits, model comparisons and the interpretation of validation and test
-results. Models considered during development included linear regression,
-regularised regression (Ridge, Lasso and Elastic Net), principal component
-regression (PCR), partial least squares (PLS), Random Forest, histogram-
-based gradient boosting and XGBoost.
+### 3.2 Literature Review and Financial Methodology
+**Extent: Moderate**
 
-AI developed the code and procedures used to compare model performance
-and to incorporate the selected model into the application. The trained
-models and numerical results are distinct from the generative AI assistant:
-they are produced by the project's computational workflow, rather than by
-ChatGPT directly generating investment predictions.
+Scientific publications were provided to the AI ​​(ChatGPT/ GPT-6.2), which then helped to explain and 
+interpret financial and academic concepts relevant to the project.
 
-2.6 Application development and user interface
-Extent: Extensive
+### 3.3 Data Acquisition and Preprocessing
+**Extent: Extensive**
 
-AI generated and revised substantial portions of the Python and Streamlit
-implementation, including functions, modules, input handling, result
-presentation, visualisations and the historical machine learning research
-interface. It also assisted in simplifying the main user workflow and
-separating advanced research diagnostics from the basic interface.
+The AI ​​(ChatGPT/ GPT-6.2) assisted in writing and refining Python code to retrieve market data via LSEG 
+Workspace (or the LSEG Data Library), identify historical option instruments, filter relevant observations, 
+manage cached data, preprocess datasets, and construct historical hedging scenarios. Furthermore, it helped 
+ddress missing or inconsistent data, verify data coverage, and troubleshoot errors encountered during data 
+retrieval.
 
-2.7 Testing, debugging and code quality
-Extent: Extensive
+### 3.4 Financial-Mathematical Calculations and Hedging Metrics hodik
+**Scope: Comprehensive**
 
-AI assisted with interpreting tracebacks and execution logs, identifying
-possible causes of errors, generating unit tests and proposing corrections.
-It also helped with code organisation, refactoring, docstrings, dependency
-management, Git/Git LFS workflows and reproducibility-related issues.
+The AI ​​(ChatGPT/GPT-6.2) assisted in the conceptualization and implementation of financial mathematical 
+calculations—such as option pricing and the calibration of implied volatility—as well as in the creation 
+of hedging scenarios, the determination of hedging costs and risk metrics, and the comparison of potential 
+hedging strategies. Furthermore, it helped translate mathematical concepts into Python functions and identify 
+potential numerical or methodological issues.
 
-AI-generated code did sometimes require editing by the project team due to
-inconsistencies like function names and methods. It appears that perhaps, due
-to the size of the project, the AI forgot what was done or started hallucinating
-code that did not (yet) exist in the project, which caused errors. 
+### 3.5 Machine Learning and Historical Research
+**Scope: Comprehensive**
 
-2.8 Written documentation and presentation materials
-Extent: Moderate (to be confirmed for the final submission)
+ChatGPT (GPT-6.2) assisted in the creation of features and target variables, the implementation of routines 
+for training and evaluating machine learning models, chronological data splitting, model comparison, and the 
+interpretation of validation and test results. Models examined during development included, among others, 
+linear regression, regularized regression (Ridge, Lasso, and Elastic Net), principal component regression (PCR), 
+partial least squares (PLS), Random Forest, histogram-based gradient boosting, and XGBoost.
 
-AI was used to write the explanations of the application, the research
-workflow, the training and evaluation of models, and technical code
-documentation. This declaration itself was prepared with AI assistance.
+The AI ​​developed the code and procedures used to compare model performance and to integrate the selected model 
+into the application. The trained models and numerical results are distinct from the generative AI itself: 
+they are the product of the project’s computational workflow, rather than the result of ChatGPT directly 
+generating investment forecasts. The requirements for the models and the data to be used were specified by 
+the project team. 
+
+### 3.6 Application Development and User Interface
+**Scope: Extensive**
+
+The AI ​​(ChatGPT/GPT-6.2) created and revised significant portions of the implementation in Python and 
+Streamlit, including functions, modules, input processing, the presentation of results, visualizations, 
+and the user interface for historical research using machine learning. Additionally, 
+Anthropic’s Claude (Sonnet 5.5) assisted in streamlining the core user workflow and in separating advanced 
+research diagnostics from the primary user interface, ensuring a clear and organized presentation.
+
+### 3.7 Testing, Debugging, and Code Quality
+**Scope: Extensive**
+
+The AI ​​(ChatGPT/GPT-6.2) provided support in interpreting tracebacks and execution logs, identifying 
+potential root causes of errors, developing unit tests, and formulating corrective measures. Furthermore, 
+it assisted with code organization, refactoring, the creation of docstrings (in collaboration with 
+Claude/Sonnet 5.5), dependency management, Git/Git-LFS workflows, and issues related to reproducibility.
+
+Code generated by the AI ​​occasionally required revision or correction by the project team—for instance,
+due to inconsistencies such as incorrect function names, references to non-existent methods, or inaccurate 
+assumptions regarding the existing codebase. As the project’s complexity increased, the AI ​​would sometimes 
+produce code based on outdated or incorrect assumptions about the current implementation. In such instances, 
+the team had to identify the issues, provide additional context, correct the suggestions, and guide the AI 
+​​toward solutions that were compatible with the actual project. ### 3.8 Written Documentation and Presentation 
+Materials
+**Scope: Comprehensive**
+
+ChatGPT (GPT-6.2) and Claude (Sonnet 5.5) were utilized to draft explanations regarding the application, 
+the research process, model training and evaluation, as well as technical code documentation. This document 
+was also created with the assistance of ChatGPT (GPT-6.2) and subsequently revised by the team in 
+collaboration with Claude (Sonnet 5.5).
+
+Furthermore, Claude (Sonnet 5.5) was used to generate suitable animations for the opening and closing 
+segments of the project video. The requirements for these were developed and defined by the project team 
+in consultation with the AI. The video’s plot was conceived by the project team. For the voice-over, 
+the team wrote a script and recorded it themselves.
+
+Overview:
+
+Tool/Model	            Purpose                                     Project Component
+ChatGPT / GPT-6.2	    Implementation of the                       Entire project
+                        project in Python code	
+
+Claude / Sonnet 5.5	    Understanding processes, docstrings,        Documentation, user interface, 
+                        UI simplification, visualizations,          simplification, project video
+                        video script, and animations	
+
+
+OpenAI. (2026). ChatGPT (GPT-6.2) [Large language model]. https://chatgpt.com
+Anthropic. (2026). Claude (Sonnet 5.5) [Large language model]. https://claude.ai
+
+
+
+Project Team
+Alex Babka, David Christen, Rafael Chen, Giacomo Bergamini, Matus Jancok
+
+December 10, 2026
 
