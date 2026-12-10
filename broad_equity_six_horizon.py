@@ -1,4 +1,3 @@
-
 """Train nine pooled stock-risk models on six historical hedge horizons.
 
 Reuses existing point-in-time features and SQLite equity labels to forecast
@@ -322,19 +321,21 @@ def read_data():
 
 
 def chronological_split(data):
-    """Perform the chronological split operation for this research workflow.
-    
+    """Split the data chronologically into training, validation and test sets.
+
     Validation starts at the 60 % and test at the 80 % point of the distinct
     decision dates. Observations whose outcome window reaches into a later
     period are purged, so no label is used before it is known.
 
-
     Args:
-        data: Input to the chronological_split operation.
+        data (pd.DataFrame): Output of ``read_data``.
 
     Returns:
-        Computed result or status for the caller.
-        
+        tuple: ``(train, valid, pretest, test, vstart, tstart)`` with the
+            training rows before validation, the validation rows, all matured
+            rows before the test (used to refit for the test), the test rows
+            and the start dates of validation and test.
+
     Raises:
         ValueError: If fewer than 15 decision dates exist or a part is empty
             after purging.
@@ -404,10 +405,13 @@ def chronological_split(data):
 
 
 def models():
-    """Perform the models operation for this research workflow.
+    """Return the nine models used for training.
+
+    Takes the quick-configuration model suite and keeps only the models
+    listed in ``DISPLAY``.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Model key mapped to an unfitted estimator.
     """
     existing = make_models(quick=True)
 
@@ -419,15 +423,16 @@ def models():
 
 
 def checked_predict(model, x):
-    """Perform the checked predict operation for this research workflow.
+    """Predict with a model and check the output.
 
     Args:
-        model: Input to the checked_predict operation.
-        x: Input to the checked_predict operation.
+        model: Fitted multi-output estimator.
+        x (pd.DataFrame): Feature rows to predict.
 
     Returns:
-        Computed result or status for the caller.
-        
+        np.ndarray: Predictions with one row per input row and one column
+            per target (final return, maximum drawdown, worst return).
+
     Raises:
         ValueError: If the shape is wrong or a value is not finite.
     """
@@ -458,13 +463,15 @@ def risk_score(
     """Compute the weighted, scale-normalised mean absolute error.
 
     Args:
-        actual: Input to the risk_score operation.
-        predicted: Input to the risk_score operation.
-        scales: Input to the risk_score operation.
-        weights: Input to the risk_score operation.
+        actual (np.ndarray): True targets, one column per target.
+        predicted (np.ndarray): Predicted targets, same shape as ``actual``.
+        scales (np.ndarray): Per-target scales (training standard
+            deviations) that make the errors comparable.
+        weights (tuple): Weights of the three targets for one risk appetite.
 
     Returns:
-        Computed result or status for the caller as a float.
+        float: Mean of the scaled per-target errors, each multiplied by its
+            weight.
     """
     errors = (
         np.abs(actual - predicted)
@@ -489,16 +496,22 @@ def score_rows(
 ):
     """Build score records per risk appetite and horizon.
 
+    For each risk appetite, all horizons together ("ALL") and each trained
+    horizon separately are scored.
+
     Args:
-        actual: Input to the score_rows operation.
-        predicted: Input to the score_rows operation.
-        scales: Input to the score_rows operation.
-        label: Input to the score_rows operation.
-        model_name: Input to the score_rows operation.
-        sample: Input to the score_rows operation.
+        actual (np.ndarray): True targets.
+        predicted (np.ndarray): Predicted targets.
+        scales (np.ndarray): Per-target scales used by ``risk_score``.
+        label (str): Period label, e.g. "VALIDATION".
+        model_name (str): Key of the evaluated model.
+        sample (pd.DataFrame): Rows that were predicted, with the columns
+            ``Hedge Horizon Days``, ``Underlying RIC`` and ``Decision Date``.
 
     Returns:
-        Computed result or status for the caller.
+        list[dict]: One record per risk appetite and horizon with the number
+            of rows, stocks and dates, the weighted normalised MAE and the
+            MAE of each target.
     """
     rows = []
 
@@ -842,13 +855,13 @@ def train():
 
 @lru_cache(maxsize=12)
 def _saved_model(filename):
-    """Handle the internal saved model step.
+    """Load a saved model from the output directory (cached).
 
     Args:
-        filename: Input to the _saved_model operation.
+        filename (str): Name of the ``.joblib`` file in ``OUT``.
 
     Returns:
-        Computed result or status for the caller.
+        The fitted model stored in the file.
     """
     return joblib.load(
         OUT / filename
@@ -1017,11 +1030,15 @@ def forecast(
     snapshot,
     appetite="Balanced",
 ):
-    """Perform the forecast operation for this research workflow with all nine saved models.
+    """Forecast stock risk for a live snapshot with all nine saved models.
+
+    Fetches recent prices, builds the features for the requested duration
+    (limited to 21-252 sessions) and predicts final return, maximum drawdown
+    and worst return.
 
     Args:
-        snapshot: Input to the forecast operation.
-        appetite: Input to the forecast operation. ("low", "balanced", "high")
+        snapshot (dict): Live hedge snapshot with ``inputs`` and ``meta``.
+        appetite (str): "Low", "Balanced" or "High".
 
     Returns:
         Tuple ``(table, manifest, requested, effective, prior_date)``:
@@ -1139,12 +1156,12 @@ def render_stock_risk(
     """Display stock risk in the user interface (Streamlit).
 
     Args:
-         snapshot: Result of ``get_snapshot``.
+        snapshot: Result of ``get_snapshot``.
         appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
-        
+
     Returns:
         None. Renders widgets. Forecast errors are shown as a warning.
-    
+
     Notes:
         The forecasts describe stock risk, not option-hedge P&L.
     """
