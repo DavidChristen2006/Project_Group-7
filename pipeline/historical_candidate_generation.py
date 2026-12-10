@@ -1,7 +1,9 @@
-"""pipeline/historical_candidate_generation.py: hedge research implementation.
+"""Generate historical hedge candidates (protective put, collar, put spread).
 
-Functions are documented at their point of definition.
-Historical outputs are research estimates, not executable orders.
+Cleans option quotes for a decision date and combines liquid puts and
+calls with a shared expiry into candidate hedges with their net premium
+and a stable candidate ID. Historical outputs are research estimates, not
+executable orders.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -29,7 +31,15 @@ REQUIRED_COLUMNS = {
 
 @dataclass(frozen=True)
 class CandidateConfig:
-    """Represent CandidateConfig within the hedge research workflow.
+    """Settings for the candidate generation.
+
+    Attributes:
+        max_spread_pct: Maximum relative bid-ask spread of an option quote.
+        max_expiry_gap_days: Maximum days between the hedge end date and expiry.
+        long_put_range: Allowed strike range of the long put, as fractions of
+            the stock price.
+        short_call_range: Allowed strike range of the short call.
+        short_put_range: Allowed strike range of the short put.
     """
     max_spread_pct: float = 0.10
     max_expiry_gap_days: int = 45
@@ -40,7 +50,11 @@ class CandidateConfig:
     short_put_range: tuple = (0.65, 0.95)
 
     def __post_init__(self):
-        """Handle the internal post init step.
+        """Validate the settings right after the dataclass is created.
+
+        Raises:
+            ValueError: If the spread limit, expiry gap or a strike range is
+                invalid.
         """
         if not 0 < self.max_spread_pct <= 1:
             raise ValueError("Invalid spread limit.")
@@ -63,16 +77,25 @@ def prepare_option_quotes(
     hedge_end_date,
     config,
 ):
-    """Perform the prepare option quotes operation for this research workflow.
+    """Clean and filter option quotes for candidate generation.
+
+    Keeps puts and calls with positive strike and bid, ask not below bid,
+    expiry after the hedge end date and within the allowed gap, liquid flag
+    (if present) and a bid-ask spread within the limit.
 
     Args:
-        options: Input to the prepare_option_quotes operation.
-        spot_price: Input to the prepare_option_quotes operation.
-        hedge_end_date: Input to the prepare_option_quotes operation.
-        config: Input to the prepare_option_quotes operation.
+        options: Option quotes with RIC, Option Type, Strike, Expiry, BID, ASK.
+        spot_price: Stock price at the decision date.
+        hedge_end_date: End date of the hedge horizon.
+        config: CandidateConfig with the filter settings.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Sorted quotes with added MID, SPREAD_PCT and
+        "Strike Pct" columns.
+
+    Raises:
+        ValueError: If columns are missing, the price or date is invalid, or
+            duplicate quotes exist.
     """
     missing = REQUIRED_COLUMNS - set(options.columns)
 
@@ -170,20 +193,24 @@ def make_candidate(
     short_call=None,
     short_put=None,
 ):
-    # Positive Net Premium = debit paid.
-    # Buy at ASK and sell at BID.
-    """Construct candidate from the supplied inputs.
+    """Construct one hedge candidate from its option legs.
+
+    Positive Net Premium means a debit paid: options are bought at the ask
+    and sold at the bid.
 
     Args:
-        strategy: Input to the make_candidate operation.
-        expiry: Input to the make_candidate operation.
-        long_put: Input to the make_candidate operation.
-        short_call: Input to the make_candidate operation.
-        short_put: Input to the make_candidate operation.
+        strategy: Strategy name ("Protective Put", "Collar" or "Put Spread").
+        expiry: Common expiration date of all legs.
+        long_put: Quote of the long put (mapping with RIC, Strike, ASK).
+        short_call: Quote of the short call, if any (with BID).
+        short_put: Quote of the short put, if any (with BID).
 
     Returns:
-        Computed result or status for the caller.
+        dict: Candidate with leg RICs, strikes, prices, net premium per share
+        and number of option legs.
     """
+    # Positive Net Premium = debit paid.
+    # Buy at ASK and sell at BID.
     debit = float(long_put["ASK"])
 
     if short_call is not None:
@@ -240,19 +267,28 @@ def generate_hedge_candidates(
     option_multiplier=100,
     config=None,
 ):
-    """Perform the generate hedge candidates operation for this research workflow.
+    """Generate all protective put, collar and put spread candidates.
+
+    All legs of a candidate share the same expiry. Collars need a call strike
+    above the put strike; put spreads need a short strike below the long one.
 
     Args:
-        options: Input to the generate_hedge_candidates operation.
-        underlying_ric: Input to the generate_hedge_candidates operation.
-        spot_price: Input to the generate_hedge_candidates operation.
-        hedge_end_date: Input to the generate_hedge_candidates operation.
-        shares: Input to the generate_hedge_candidates operation.
-        option_multiplier: Input to the generate_hedge_candidates operation.
-        config: Input to the generate_hedge_candidates operation.
+        options: Option quotes (see prepare_option_quotes).
+        underlying_ric: Reuters Instrument Code of the stock.
+        spot_price: Stock price at the decision date.
+        hedge_end_date: End date of the hedge horizon.
+        shares: Number of shares held (multiple of the option multiplier).
+        option_multiplier: Shares per option contract.
+        config: CandidateConfig; defaults are used if None.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Candidates with strikes, premiums (per share, in
+        percent and in total), contracts and a stable "Candidate ID"; empty if
+        no candidate exists.
+
+    Raises:
+        ValueError: If shares or multiplier are invalid, shares are not
+            divisible by the multiplier, or the RIC is missing.
     """
     if config is None:
         config = CandidateConfig()
