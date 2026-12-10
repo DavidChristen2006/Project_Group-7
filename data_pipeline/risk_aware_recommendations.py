@@ -1,4 +1,3 @@
-
 """Research-only hedge comparison on a common stress grid.
 
 Share hedges are evaluated at the requested hedge target.
@@ -34,7 +33,16 @@ OBJECTIVES = (
 
 @dataclass(frozen=True)
 class OptionLeg:
-    """Represent OptionLeg within the hedge research workflow.
+    """One option leg of a hedge candidate.
+
+    Attributes:
+        underlying: "stock" or "etf".
+        right: "put" or "call".
+        side: +1 for a long leg, -1 for a short leg.
+        strike: Strike price.
+        premium: Premium per share.
+        contracts: Number of contracts.
+        multiplier: Shares per contract.
     """
     underlying: str
     right: str
@@ -47,7 +55,13 @@ class OptionLeg:
 
 @dataclass(frozen=True)
 class Candidate:
-    """Represent Candidate within the hedge research workflow.
+    """A hedge strategy that can be evaluated in the stress grid.
+
+    Attributes:
+        name: Strategy name, unique within an evaluation date.
+        expiry: Common option expiry, or None if no options are used.
+        etf_shares: Signed number of ETF shares (negative means short).
+        legs: Option legs of the strategy.
     """
     name: str
     expiry: date | None = None
@@ -60,14 +74,17 @@ def _positive(
     label: str,
 ) -> float:
 
-    """Handle the internal positive step.
+    """Convert a value to a positive, finite float.
 
     Args:
-        value: Input to the _positive operation.
-        label: Input to the _positive operation.
+        value: Value to convert.
+        label: Name of the value, used in the error message.
 
     Returns:
-        Computed result or status for the caller.
+        float: The value as a float.
+
+    Raises:
+        ValueError: If the value is not finite or not positive.
     """
     number = float(value)
 
@@ -83,7 +100,22 @@ def _leg_payoff(
     leg: OptionLeg,
     terminal: float,
 ) -> float:
-    """One option leg's expiration P&L."""
+    """Compute one option leg's expiration P&L.
+
+    The P&L is side times (intrinsic value minus premium) times contracts
+    times multiplier, after validating the leg.
+
+    Args:
+        leg: Option leg to evaluate.
+        terminal: Price of the leg's underlying at expiration.
+
+    Returns:
+        float: Expiration P&L of the leg (before fees).
+
+    Raises:
+        ValueError: If the underlying, right, side, quantity, multiplier,
+            strike or premium is invalid.
+    """
 
     if leg.underlying not in ("stock", "etf"):
         raise ValueError(
@@ -156,7 +188,21 @@ def opening_debit(
     candidate: Candidate,
     fee_per_leg_contract: float,
 ) -> float:
-    """Positive means net option cash paid; negative means credit."""
+    """Compute the net opening cash flow of a candidate's option legs.
+
+    Positive means net option cash paid; negative means a credit. Fees are
+    added for every contract.
+
+    Args:
+        candidate: Hedge candidate.
+        fee_per_leg_contract: Opening fee per contract and leg.
+
+    Returns:
+        float: Net opening debit including fees.
+
+    Raises:
+        ValueError: If the fee, a leg or a premium is invalid.
+    """
 
     fee = float(
         fee_per_leg_contract
@@ -215,7 +261,26 @@ def scenario_pnl(
     etf_return: float,
     fee_per_leg_contract: float,
 ) -> float:
-    """Calculate full-position P&L for one hypothetical scenario."""
+    """Calculate full-position P&L for one hypothetical scenario.
+
+    Includes the stock position, signed ETF shares and all option legs
+    (intrinsic value, premium and opening fees).
+
+    Args:
+        candidate: Hedge candidate.
+        stock_spot: Current stock price.
+        shares: Number of shares held.
+        stock_return: Stock return in the scenario (fraction, at least -1).
+        etf_spot: Current ETF price (needed if the candidate uses the ETF).
+        etf_return: ETF return in the scenario (fraction, at least -1).
+        fee_per_leg_contract: Opening fee per contract and leg.
+
+    Returns:
+        float: Total scenario P&L.
+
+    Raises:
+        ValueError: If any input is invalid.
+    """
 
     stock_spot = _positive(
         stock_spot,
@@ -325,7 +390,23 @@ def build_candidates(
     float | None,
     list[str],
 ]:
-    """Reuse eligible instruments and quantities from the app."""
+    """Reuse eligible instruments and quantities from the app.
+
+    Creates "No Hedge" and, where eligible, direct-option strategies
+    (Protective Put, Collar, Covered Call, Put Spread), ETF share hedges and
+    ETF option structures. Ineligible groups are skipped with a notice.
+
+    Args:
+        hedge_result: Stock snapshot from the app.
+        cross_result: ETF analysis for the same snapshot, or None.
+
+    Returns:
+        tuple: Candidates, the research target date, the ETF spot price (or
+        None) and a list of notices about excluded strategies.
+
+    Raises:
+        ValueError: If the stock data, expiries or quantities are invalid.
+    """
 
     inputs = hedge_result["inputs"]
     meta = hedge_result["meta"]
@@ -669,13 +750,13 @@ def build_candidates(
     # Match raw strategy IDs and display labels.
     def normalize(value: object) -> str:
 
-        """Perform the normalize operation for this research workflow.
+        """Reduce a strategy name to lowercase alphanumeric characters for matching.
 
         Args:
-            value: Input to the normalize operation.
+            value: Strategy ID or display label.
 
         Returns:
-            Computed result or status for the caller.
+            str: Lowercase letters and digits only.
         """
         return "".join(
             char
@@ -827,6 +908,29 @@ def evaluate_candidates(
         Add researcher-selected ETF residual shocks.
 
     These are hypothetical stress grids, not forecasts.
+
+    Args:
+        candidates: Hedge candidates to compare.
+        evaluation_date: Date at which options are evaluated.
+        stock_spot: Current stock price.
+        shares: Number of shares held.
+        etf_spot: Current ETF price, or None.
+        fee_per_leg_contract: Opening fee per contract and leg.
+        objective: Research objective from OBJECTIVES.
+        worst_stock_return: Worst stock shock included (-1 to -0.10).
+        max_abs_etf_return: Width of the ETF shock (0 to 1).
+        downside_weight: Weight of downside scenarios (0 to 1).
+        stress_model: "independent" or "historical_conditional".
+        stock_on_etf_beta: Historical beta (needed for the conditional model).
+        stock_etf_r_squared: Historical R-squared (needed for the conditional
+            model).
+
+    Returns:
+        tuple[pandas.DataFrame, pandas.DataFrame]: The strategy ranking by
+        objective score and the detailed scenario results.
+
+    Raises:
+        ValueError: If an input is invalid or the No Hedge baseline is missing.
     """
 
     if objective not in OBJECTIVES:
@@ -1159,7 +1263,19 @@ def render_risk_aware_recommendations(
     hedge_result: dict,
     cross_result: dict | None = None,
 ) -> None:
-    """Show independent and historically linked stress rankings."""
+    """Show independent and historically linked stress rankings.
+
+    Draws the strategy comparison in Streamlit: evaluation date, research
+    priority, stress model, scenario settings, ranking chart and table, a
+    basis-risk audit and all scenario results.
+
+    Args:
+        hedge_result: Stock snapshot from the app.
+        cross_result: ETF analysis for the same snapshot, or None.
+
+    Returns:
+        None. The results are drawn into the Streamlit page.
+    """
 
     import streamlit as st
 
