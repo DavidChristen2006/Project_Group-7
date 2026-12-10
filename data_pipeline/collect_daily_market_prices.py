@@ -1,4 +1,3 @@
-
 """Collect LSEG daily histories with audited close-field selection.
 
 Uses ld.open_session() with the configured default Platform session.
@@ -81,13 +80,13 @@ PAUSE_SECONDS = 0.3
 
 
 def clean(value):
-    """Perform the clean operation for this research workflow.
+    """Convert a value to a stripped string.
 
     Args:
-        value: Input to the clean operation.
+        value: Any value; ``None`` and NaN count as missing.
 
     Returns:
-        Computed result or status for the caller.
+        str: The stripped text, or an empty string if the value is missing.
     """
     if value is None or pd.isna(value):
         return ""
@@ -96,13 +95,15 @@ def clean(value):
 
 
 def unique_rics(items):
-    """Perform the unique rics operation for this research workflow.
+    """Strip and de-duplicate RICs while keeping their order.
+
+    Raises ``ValueError`` if the list is empty or contains an empty entry.
 
     Args:
-        items: Input to the unique_rics operation.
+        items: Iterable of RIC strings.
 
     Returns:
-        Computed result or status for the caller.
+        list[str]: Unique, cleaned RICs in their original order.
     """
     values = list(
         dict.fromkeys(clean(x) for x in items)
@@ -115,13 +116,21 @@ def unique_rics(items):
 
 
 def select_rics(args):
-    """Perform the select rics operation for this research workflow.
+    """Choose the RICs to download from the command-line arguments.
+
+    Uses, in this order, manually given RICs, a RICs file (checked against
+    the equity mapping), verified ETFs, or mapped equities. Raises
+    ``ValueError`` or ``FileNotFoundError`` for unknown, unmapped or
+    unverified entries.
 
     Args:
-        args: Input to the select_rics operation.
+        args (argparse.Namespace): Parsed arguments with the selection
+            options (``rics``, ``rics_file``, ``etf_tickers``,
+            ``all_etfs``, ``equity_rics``).
 
     Returns:
-        Computed result or status for the caller.
+        tuple[list[str], str]: The selected RICs and a source label
+            ("manual", "equity_member_manifest", "etf" or "equity").
     """
     if args.rics:
         return unique_rics(args.rics), "manual"
@@ -237,7 +246,15 @@ def select_rics(args):
 
 
 def windows(start, end):
-    """Split requests into consecutive three-year windows."""
+    """Split a date range into consecutive windows of ``WINDOW_YEARS`` years.
+
+    Args:
+        start (date): First day of the range.
+        end (date): Last day of the range.
+
+    Yields:
+        tuple[date, date]: First and last day (inclusive) of each window.
+    """
 
     cursor = start
 
@@ -258,13 +275,16 @@ def windows(start, end):
 
 
 def flat_columns(df):
-    """Perform the flat columns operation for this research workflow.
+    """Flatten multi-level LSEG column headers to plain field names.
+
+    Keeps the part of each header that matches a known field and joins the
+    parts with "|" otherwise. Raises ``ValueError`` on duplicate columns.
 
     Args:
-        df: Input to the flat_columns operation.
+        df (pd.DataFrame): Raw history response.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Copy with single-level column names.
     """
     df = df.copy()
 
@@ -296,15 +316,21 @@ def flat_columns(df):
 
 
 def normalize_history(frame, ric, mode):
-    """Perform the normalize history operation for this research workflow.
+    """Convert a raw LSEG history response into the standard daily table.
+
+    Finds the date index, converts the fields to numbers and uses the close
+    field (``TRDPRC_1`` or ``OFF_CLOSE``) with more positive values, with
+    ``TRDPRC_1`` winning ties. Raises ``ValueError`` for missing or
+    duplicate dates or if neither close field has a positive price.
 
     Args:
-        frame: Input to the normalize_history operation.
-        ric: Input to the normalize_history operation.
-        mode: Input to the normalize_history operation.
+        frame (pd.DataFrame | None): Raw response from ``ld.get_history``.
+        ric (str): RIC the data belongs to.
+        mode (str): Adjustment mode, "unadjusted" or "adjusted".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Table with the columns in ``COLUMNS`` sorted by date,
+            or an empty table if ``frame`` is empty.
     """
     if frame is None or frame.empty:
         return pd.DataFrame(columns=COLUMNS)
@@ -402,17 +428,20 @@ def normalize_history(frame, ric, mode):
 
 
 def data_path(ric, mode, start, end, folder):
-    """Perform the data path operation for this research workflow.
+    """Build the parquet path for one RIC, adjustment mode and date range.
+
+    The file name combines a sanitised RIC with a short hash of the RIC.
 
     Args:
-        ric: Input to the data_path operation.
-        mode: Input to the data_path operation.
-        start: Input to the data_path operation.
-        end: Input to the data_path operation.
-        folder: Input to the data_path operation.
+        ric (str): RIC of the instrument.
+        mode (str): Adjustment mode.
+        start (date): First day of the range.
+        end (date): Last day of the range.
+        folder (str): Sub-folder of the output directory, e.g. "cache" or
+            "series".
 
     Returns:
-        Computed result or status for the caller.
+        Path: Location of the parquet file.
     """
     safe = re.sub(
         r"[^A-Za-z0-9_.-]",
@@ -434,17 +463,21 @@ def data_path(ric, mode, start, end, folder):
 
 
 def validate_cache(df, ric, mode, start, end):
-    """Validate cache against the expected constraints.
+    """Check that a cached table matches the requested data.
+
+    The table needs all columns, the right RIC and mode, a known close
+    field, unique valid dates inside the range and at least one positive
+    close.
 
     Args:
-        df: Input to the validate_cache operation.
-        ric: Input to the validate_cache operation.
-        mode: Input to the validate_cache operation.
-        start: Input to the validate_cache operation.
-        end: Input to the validate_cache operation.
+        df (pd.DataFrame): Cached table.
+        ric (str): Expected RIC.
+        mode (str): Expected adjustment mode.
+        start (date): First day of the requested range.
+        end (date): Last day of the requested range.
 
     Returns:
-        Computed result or status for the caller.
+        bool: True if the cache can be used.
     """
     if not set(COLUMNS).issubset(df.columns):
         return False
@@ -481,17 +514,25 @@ def get_window(
     end,
     refresh=False,
 ):
-    """Get window from the current context.
+    """Return the daily history of one RIC for a single date window.
+
+    Uses a valid cached file unless ``refresh`` is set. Otherwise it
+    downloads from LSEG (two attempts, with a few extra days before the
+    start that are trimmed again), falls back to all fields if no close is
+    found, and saves the result to the cache.
 
     Args:
-        ric: Input to the get_window operation.
-        mode: Input to the get_window operation.
-        start: Input to the get_window operation.
-        end: Input to the get_window operation.
-        refresh: Input to the get_window operation.
+        ric (str): RIC of the instrument.
+        mode (str): Adjustment mode, "unadjusted" or "adjusted".
+        start (date): First day of the window.
+        end (date): Last day of the window.
+        refresh (bool): If True, ignore the cache and download again.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Daily history in the standard format, possibly empty.
+
+    Raises:
+        RuntimeError: If both download attempts fail.
     """
     cache = data_path(
         ric, mode, start, end, "cache"
@@ -614,17 +655,22 @@ def collect_one(
     end,
     refresh=False,
 ):
-    """Retrieve one from configured sources.
+    """Download the full history of one RIC and mode and summarise it.
+
+    Splits the range into windows, merges them, saves the series as a
+    parquet file and sets a status such as DOWNLOADED, PARTIAL, FAILED,
+    NO_DATA or one of the REVIEW_* flags.
 
     Args:
-        ric: Input to the collect_one operation.
-        mode: Input to the collect_one operation.
-        start: Input to the collect_one operation.
-        end: Input to the collect_one operation.
-        refresh: Input to the collect_one operation.
+        ric (str): RIC of the instrument.
+        mode (str): Adjustment mode.
+        start (date): First day of the range.
+        end (date): Last day of the range.
+        refresh (bool): If True, ignore cached windows.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[dict, set]: Coverage summary of the download and the set of
+            dates retrieved.
     """
     parts = []
     errors = []
@@ -751,7 +797,14 @@ def collect_one(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Collect daily LSEG price histories from the command line.
+
+    Parses the arguments, selects the RICs, downloads each one in the chosen
+    adjustment modes and writes a coverage report. If both modes are used,
+    a comparison of their available dates is saved as well.
+
+    Returns:
+        None: Writes CSV reports and prints a summary.
     """
     parser = argparse.ArgumentParser()
 
