@@ -72,8 +72,8 @@ manage cached data, preprocess datasets, and construct historical hedging scenar
 address missing or inconsistent data, verify data coverage, and troubleshoot errors encountered during data 
 retrieval.
 
-### 3.4 Financial-Mathematical Calculations and Hedging Metrics hodik
-**Scope: Extensive**
+### 3.4 Financial-Mathematical Calculations and Hedging Methodology
+**Extent: Extensive**
 
 The AI ​(ChatGPT/GPT-6.2) assisted in the conceptualization and implementation of financial mathematical 
 calculations—such as option pricing and the calibration of implied volatility—as well as in the creation 
@@ -82,7 +82,7 @@ hedging strategies. Furthermore, it helped translate mathematical concepts into 
 potential numerical or methodological issues.
 
 ### 3.5 Machine Learning and Historical Research
-**Scope: Extensive**
+**Extent: Extensive**
 
 ChatGPT (GPT-6.2) assisted in the creation of features and target variables, the implementation of routines 
 for training and evaluating machine learning models, chronological data splitting, model comparison, and the 
@@ -97,7 +97,7 @@ generating investment forecasts. The requirements for the models and the data to
 the project team. 
 
 ### 3.6 Application Development and User Interface
-**Scope: Extensive**
+**Extent: Extensive**
 
 The AI (ChatGPT/GPT-6.2) created and revised significant portions of the implementation in Python and 
 Streamlit, including functions, modules, input processing, the presentation of results, visualizations, 
@@ -106,7 +106,7 @@ Anthropic’s Claude (Sonnet 5.5) assisted in streamlining the core user workflo
 research diagnostics from the primary user interface, ensuring a clear and organized presentation.
 
 ### 3.7 Testing, Debugging, and Code Quality
-**Scope: Extensive**
+**Extent: Extensive**
 
 The AI (ChatGPT/GPT-6.2) provided support in interpreting tracebacks and execution logs, identifying 
 potential root causes of errors, developing unit tests, and formulating corrective measures. Furthermore, 
@@ -121,7 +121,7 @@ the team had to identify the issues, provide additional context, correct the sug
 ​​toward solutions that were compatible with the actual project. 
 
 ### 3.8 Written Documentation and Presentation Materials
-**Scope: Extensive**
+**Extent: Extensive**
 
 ChatGPT (GPT-6.2) and Claude (Sonnet 5.5) were utilized to draft explanations regarding the application, 
 the research process, model training and evaluation, as well as technical code documentation. This document 
