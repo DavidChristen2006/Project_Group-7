@@ -1,4 +1,3 @@
-
 """Build a research universe of popular equity ETFs.
 
 Run from project root:
@@ -38,7 +37,22 @@ def etf(
     group=None,
     isin=None,
 ):
-    """Create one ETF exchange-listing record."""
+    """Create one ETF exchange-listing record.
+
+    Args:
+        ticker: Exchange ticker of the ETF.
+        venue: Listing venue (for example "US", "SIX", "LSE").
+        currency: Trading currency of the listing.
+        benchmark: Index tracked by the ETF.
+        category: Research category (for example "US Large Cap").
+        group: Fund group shared by listings of the same fund or share class;
+            defaults to the ticker.
+        isin: ISIN of the fund, if known.
+
+    Returns:
+        dict: Listing record with the verification and coverage fields
+        initialized as not yet checked.
+    """
 
     return {
         "Ticker": ticker,
@@ -144,7 +158,10 @@ def load_decision_dates():
     """Load decision dates from stored research artifacts.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DatetimeIndex: Sorted, normalized research decision dates.
+
+    Raises:
+        ValueError: If any date is invalid or duplicated.
     """
     dates = pd.read_csv(
         DATE_FILE,
@@ -169,10 +186,18 @@ def load_decision_dates():
 
 
 def build_etf_master():
-    """Construct etf master from the supplied inputs.
+    """Construct the ETF master table from the ETFS list.
+
+    Adds a unique "Listing ID" (ticker|venue|currency) and flags funds that
+    have several listings, since these must not be treated as independent
+    assets without validation.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: One row per listing, sorted by category, ticker and
+        venue.
+
+    Raises:
+        ValueError: If listing identifiers are duplicated.
     """
     master = pd.DataFrame(ETFS)
 
@@ -208,14 +233,18 @@ def build_etf_master():
 
 
 def build_collection_grid(master, dates):
-    """Construct collection grid from the supplied inputs.
+    """Construct the planned ETF-by-date collection grid.
 
     Args:
-        master: Input to the build_collection_grid operation.
-        dates: Input to the build_collection_grid operation.
+        master: ETF master table from build_etf_master.
+        dates: Research decision dates.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: One row per decision date and listing, with the
+        availability columns still unset (NA).
+
+    Raises:
+        ValueError: If an ETF-date combination is duplicated.
     """
     grid = pd.MultiIndex.from_product(
         [
@@ -261,6 +290,12 @@ def build_collection_grid(master, dates):
 
 def main():
     """Run the module entry point and its workflow.
+
+    Builds the ETF master table and the collection grid, prints a summary and
+    saves both to data/processed/etf_universe/ as parquet and CSV.
+
+    Returns:
+        None.
     """
     print("\n--- ETF RESEARCH UNIVERSE ---")
 
