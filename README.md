@@ -81,4 +81,4 @@ python -m pytest -q
 
 ## Use of generative AI
 
-Generative AI (ChatGPT and Claude) was used substantially in this project. Tools, scope of use per area and the team's own contribution are documented in [`docs/DECLARATION_of_AI_Use.pdf`](docs/DECLARATION_of_AI_Use.pdf). Each Python module refers to this document in its docstring.
+Generative AI (ChatGPT and Claude) was used substantially in this project. Tools, scope of use per area and the team's own contribution are documented in [`DECLARATION_of_AI_Use.pdf`]. Each Python module refers to this document in its docstring.
