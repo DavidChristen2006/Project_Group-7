@@ -29,7 +29,7 @@ given stock, based on relevant variables such as volatility, beta, and other fin
 strategies—specifically through the use of options, such as "at-the-money" (ATM) or "out-of-the-money" (OTM) 
 put options. This drew upon financial literature that primarily identified OLS regression, PCR, PLS, and 
 Elastic Net as suitable machine learning approaches.
-- Risk and performance comparison:** Calculating the maximum potential loss under various hedging strategies 
+- Risk and performance comparison: Calculating the maximum potential loss under various hedging strategies 
 and comparing these results against a reference scenario—one in which no hedging is applied and the market 
 remains stable or rises.
 
