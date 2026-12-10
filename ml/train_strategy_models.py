@@ -1,7 +1,10 @@
-"""ml/train_strategy_models.py: hedge research implementation.
+"""Benchmark of hedge-improvement models on AAPL candidates.
 
-Functions are documented at their point of definition.
-Historical outputs are research estimates, not executable orders.
+Compares OLS, ElasticNet, PCR, PLS, RandomForest and XGBoost on a
+chronological split (train up to 2018, validation 2022-2023, test 2024),
+selects the best model by realized validation improvement and evaluates
+its recommendations on 2024. Historical outputs are research estimates,
+not executable orders.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -35,8 +38,17 @@ TARGET = "Hedge Improvement"
 def load_dataset():
     """Load dataset from stored research artifacts.
 
+    Reads features, targets, metadata and the candidate dataset, checks that
+    they are aligned and that no realized-outcome columns leak into the
+    features, and converts the features to numeric values.
+
     Returns:
-        Computed result or status for the caller.
+        tuple: Numeric feature matrix x, target series y ("Hedge Improvement"),
+        metadata and the candidate dataset.
+
+    Raises:
+        ValueError: If row counts or dates differ, outcome columns appear in the
+            features, or the target contains non-finite values.
     """
     features = pd.read_parquet(ROOT / "features.parquet")
     targets = pd.read_parquet(ROOT / "targets.parquet")
@@ -85,16 +97,18 @@ def load_dataset():
 
 
 def make_models():
-    """Construct models from the supplied inputs.
+    """Construct the benchmark models.
 
     Returns:
-        Computed result or status for the caller.
+        dict[str, sklearn.pipeline.Pipeline]: Unfitted pipelines for "OLS",
+        "ElasticNet", "PCR", "PLS", "RandomForest" and "XGBoost", each with
+        median imputation (and scaling for the linear models).
     """
     def linear_steps():
-        """Perform the linear steps operation for this research workflow.
+        """Create the preprocessing steps shared by the linear models.
 
         Returns:
-            Computed result or status for the caller.
+            list[tuple]: Median imputer and standard scaler as pipeline steps.
         """
         return [
             ("imputer", SimpleImputer(
@@ -171,16 +185,26 @@ def evaluate_policy(
     metadata,
     dataset,
 ):
-    """Perform the evaluate policy operation for this research workflow.
+    """Evaluate the policy that picks the candidate with the best prediction.
+
+    For each decision date, the candidate with the highest predicted
+    improvement is chosen; if that prediction is not positive, no hedge is
+    taken. Realized outcomes are read from the dataset.
 
     Args:
-        predictions: Input to the evaluate_policy operation.
-        indices: Input to the evaluate_policy operation.
-        metadata: Input to the evaluate_policy operation.
-        dataset: Input to the evaluate_policy operation.
+        predictions: Predicted improvement for each evaluated candidate row.
+        indices: Positions of the evaluated rows in the dataset.
+        metadata: Metadata table (not used in the calculation).
+        dataset: Candidate dataset with realized outcomes.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: One row per decision date with the chosen strategy,
+        predicted and realized improvement, return, drawdown and unhedged
+        reference values.
+
+    Raises:
+        ValueError: If candidates of the same date have different unhedged
+            baselines.
     """
     rows = []
 
@@ -433,4 +457,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
