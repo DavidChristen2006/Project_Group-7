@@ -1,4 +1,3 @@
-
 """Construct forward 63-trading-session stock-risk outcomes.
 
 This is a research-label calculation, not realized trading P&L.
@@ -30,14 +29,19 @@ KEY = ["Decision Date", "Underlying RIC"]
 
 
 def require_boolean(series: pd.Series, name: str) -> pd.Series:
-    """Perform the require boolean operation for this research workflow.
+    """Convert a column of Boolean-like strings into a strict bool series.
+
+    Accepts "true"/"false" and "1"/"0" (case-insensitive, whitespace ignored).
 
     Args:
-        series: Input to the require_boolean operation.
-        name: Input to the require_boolean operation.
+        series: Column with Boolean-like values.
+        name: Column name, used in the error message.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.Series: The parsed values as dtype bool.
+
+    Raises:
+        ValueError: If any value is null or not a valid Boolean string.
     """
     values = series.astype("string").str.strip().str.lower()
     parsed = values.map({
@@ -56,14 +60,17 @@ def require_boolean(series: pd.Series, name: str) -> pd.Series:
 
 
 def price_file(root: Path, ric: str) -> Path:
-    """Perform the price file operation for this research workflow.
+    """Build the path of the adjusted price file for one RIC.
+
+    The folder name combines a filesystem-safe version of the RIC with the
+    first eight characters of its SHA-256 hash to keep names unique.
 
     Args:
-        root: Input to the price_file operation.
-        ric: Input to the price_file operation.
+        root: Root folder of the stored price series.
+        ric: Reuters Instrument Code of the stock.
 
     Returns:
-        Computed result or status for the caller.
+        pathlib.Path: Location of the adjusted-price parquet file.
     """
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", ric)
     digest = hashlib.sha256(
@@ -81,12 +88,21 @@ def price_file(root: Path, ric: str) -> Path:
 def load_close(root: Path, ric: str) -> pd.Series:
     """Load close from stored research artifacts.
 
+    Reads the adjusted price history of one RIC, validates metadata, dates
+    and columns, and sets non-finite or non-positive closes to NaN.
+
     Args:
-        root: Input to the load_close operation.
-        ric: Input to the load_close operation.
+        root: Root folder of the stored price series.
+        ric: Reuters Instrument Code whose history is loaded.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.Series: Adjusted close prices indexed by normalized date, sorted
+        ascending.
+
+    Raises:
+        FileNotFoundError: If the price file does not exist.
+        ValueError: If columns are missing, RIC or adjustment metadata do not
+            match, or dates are invalid or duplicated.
     """
     path = price_file(root, ric)
 
@@ -152,13 +168,14 @@ def load_close(root: Path, ric: str) -> pd.Series:
 
 
 def max_drawdown(prices: np.ndarray) -> float:
-    """Perform the max drawdown operation for this research workflow.
+    """Compute the maximum drawdown of a price path.
 
     Args:
-        prices: Input to the max_drawdown operation.
+        prices: Positive prices in chronological order.
 
     Returns:
-        Computed result or status for the caller.
+        float: Largest peak-to-trough decline as a non-positive fraction
+        (for example -0.25 for a 25% drawdown).
     """
     running_peak = np.maximum.accumulate(prices)
 
@@ -172,14 +189,19 @@ def outcome_values(
     market: np.ndarray,
 ) -> dict:
 
-    """Perform the outcome values operation for this research workflow.
+    """Compute the forward-window risk outcomes of a stock against the market.
+
+    Covers returns from entry, worst/best path points, drawdown, realized
+    volatility (annualized with 252 days), SPY return and drawdown, excess
+    return, extreme daily moves and loss-breach flags for each level in
+    BREACH_LEVELS.
 
     Args:
-        stock: Input to the outcome_values operation.
-        market: Input to the outcome_values operation.
+        stock: Stock prices from entry date to exit date (HORIZON + 1 values).
+        market: Benchmark (SPY) prices over the same sessions.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Outcome name ("target_...") mapped to its float, int or bool value.
     """
     stock_returns = (
         stock[1:] / stock[:-1] - 1.0
@@ -248,6 +270,24 @@ def outcome_values(
 
 def main() -> None:
     """Run the module entry point and its workflow.
+
+    Loads the point-in-time feature panel, checks keys and predictor timing,
+    computes the 63-session forward outcomes for every decision date and RIC,
+    and writes the outcome table and CSV reports.
+
+    Command-line options:
+        --project-root: Project folder containing the data directory.
+        --limit: If positive, process only this many RICs (pilot run).
+
+    Returns:
+        None. Results are written to data/processed/research_outcomes/.
+
+    Raises:
+        FileNotFoundError: If the feature panel is missing.
+        ValueError: If fields are missing, keys are null or duplicated, predictor
+            dates are not before the decision date, or the benchmark calendar is
+            incomplete.
+        AssertionError: If the outcome keys do not match the feature panel.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
