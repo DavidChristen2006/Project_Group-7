@@ -1,4 +1,3 @@
-
 """Expiration-only stock, protective-put, and collar scenario comparisons.
 
 The demo uses fictional quotes. Real historical forecasts may only be attached
@@ -42,7 +41,21 @@ RIC_ALIASES = {
 
 @dataclass(frozen=True)
 class HedgeInputs:
-    """Represent HedgeInputs within the hedge research workflow.
+    """Validated inputs for one stock position hedged with a put or a collar.
+
+    Attributes:
+        ric: Reuters Instrument Code of the underlying stock.
+        as_of: Quote date.
+        expiry: Option expiration date (must follow the quote date).
+        shares: Number of shares held.
+        spot: Current stock price.
+        put_strike: Strike of the long put.
+        put_ask: Ask premium of the put, per share.
+        call_strike: Strike of the short call (must exceed the put strike).
+        call_bid: Bid premium of the call, per share.
+        source: Quote provenance: "illustrative", "historical_snapshot" or "live".
+        multiplier: Shares per option contract.
+        fee_per_contract: Transaction fee per option contract.
     """
     ric: str
     as_of: date
@@ -58,7 +71,14 @@ class HedgeInputs:
     fee_per_contract: float = 0.0
 
     def __post_init__(self) -> None:
-        """Handle the internal post init step.
+        """Validate the inputs right after the dataclass is created.
+
+        Raises:
+            ValueError: If the quote source is invalid, the RIC is blank, the expiry
+                does not follow the quote date, shares or multiplier are not
+                positive, fewer shares than one contract are held, any price or fee
+                is non-finite or out of range, or the put strike is not below the
+                call strike.
         """
         if self.source not in {
             "illustrative",
@@ -127,28 +147,28 @@ class HedgeInputs:
 
     @property
     def contracts(self) -> int:
-        """Perform the contracts operation for this research workflow.
+        """Number of full option contracts the position can cover.
 
         Returns:
-            Computed result or status for the caller.
+            int: Shares divided by the contract multiplier, rounded down.
         """
         return self.shares // self.multiplier
 
     @property
     def covered_shares(self) -> int:
-        """Perform the covered shares operation for this research workflow.
+        """Number of shares covered by the option contracts.
 
         Returns:
-            Computed result or status for the caller.
+            int: Contracts times the contract multiplier.
         """
         return self.contracts * self.multiplier
 
     @property
     def uncovered_shares(self) -> int:
-        """Perform the uncovered shares operation for this research workflow.
+        """Number of shares left without option coverage.
 
         Returns:
-            Computed result or status for the caller.
+            int: Total shares minus covered shares.
         """
         return self.shares - self.covered_shares
 
@@ -156,7 +176,19 @@ class HedgeInputs:
 def expiration_scenarios(
     inputs: HedgeInputs,
 ) -> pd.DataFrame:
-    """Compute intrinsic option payoffs at expiration."""
+    """Compute intrinsic option payoffs at expiration.
+
+    Evaluates the unhedged stock, the protective put and the collar for each
+    price shock in SHOCKS, including premiums and per-contract fees.
+
+    Args:
+        inputs: Validated position and option quote data.
+
+    Returns:
+        pandas.DataFrame: One row per shock and strategy with stock P&L,
+        derivative payoff, premium cash flow, fees, total P&L and P&L relative
+        to the initial stock value.
+    """
 
     n = inputs.shares
     q = inputs.covered_shares
@@ -257,7 +289,22 @@ def load_historical_forecast(
     path: Path,
     inputs: HedgeInputs,
 ) -> dict:
-    """Only attach forecasts to same-date historical quotes."""
+    """Load the ML forecast that belongs to a same-date historical quote.
+
+    Args:
+        path: CSV file with the historical ML forecasts.
+        inputs: Position data; its RIC and quote date select the forecast row.
+
+    Returns:
+        dict: Forecast column name mapped to its float value (predicted loss,
+        drawdown, volatility and loss probabilities).
+
+    Raises:
+        ValueError: If the quotes are not historical snapshots, columns are
+            missing, not exactly one matching row exists, or a value is
+            non-finite or a probability lies outside [0, 1].
+        FileNotFoundError: If the forecast file does not exist.
+    """
 
     if inputs.source != "historical_snapshot":
         raise ValueError(
@@ -348,8 +395,11 @@ def load_historical_forecast(
 def get_arguments() -> argparse.Namespace:
     """Get arguments from the current context.
 
+    Defines and parses the command-line options (demo mode, position, option
+    quotes, multiplier, fees, quote source and optional forecast CSV).
+
     Returns:
-        Computed result or status for the caller.
+        argparse.Namespace: The parsed command-line arguments.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
@@ -434,6 +484,17 @@ def get_arguments() -> argparse.Namespace:
 
 def main() -> None:
     """Run the module entry point and its workflow.
+
+    Builds the hedge inputs (demo or command-line values), optionally attaches
+    a historical ML forecast, computes the expiration scenarios, writes the
+    scenario CSV and the audit JSON, and prints a P&L comparison.
+
+    Returns:
+        None. Outputs are written to data/processed/hedge_comparisons/.
+
+    Raises:
+        ValueError: If demo quotes are combined with a forecast file or required
+            arguments are missing.
     """
     args = get_arguments()
 
