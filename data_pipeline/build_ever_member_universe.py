@@ -1,4 +1,3 @@
-
 """Build an ever-member S&P 500 research universe.
 
 Includes every RIC observed in:
@@ -47,13 +46,13 @@ CURRENT_CHAIN = "0#.SPX"
 
 
 def clean_ric(value):
-    """Perform the clean ric operation for this research workflow.
+    """Clean a RIC value and treat empty or null-like text as missing.
 
     Args:
-        value: Input to the clean_ric operation.
+        value: Raw RIC, possibly NaN or text such as "nan" or "none".
 
     Returns:
-        Computed result or status for the caller.
+        str | None: The stripped RIC, or None if the value is missing.
     """
     if pd.isna(value):
         return None
@@ -72,10 +71,14 @@ def clean_ric(value):
 
 
 def get_current_members():
-    """Get current members from the current context.
+    """Retrieve the RICs of the current S&P 500 constituents from LSEG.
+
+    Opens an LSEG session for the request and closes it afterwards. Raises
+    ``ValueError`` if nothing is returned, the ``RIC`` column is missing or
+    the number of members is outside 450-550.
 
     Returns:
-        Computed result or status for the caller.
+        set[str]: RICs of the current constituents.
     """
     print("\n--- CURRENT S&P 500 MEMBERS ---")
 
@@ -118,10 +121,14 @@ def get_current_members():
 
 
 def get_historical_event_rics():
-    """Get historical event rics from the current context.
+    """Read the RICs of the cached historical joiner/leaver events.
+
+    Raises ``ValueError`` if required columns are missing or an event
+    direction is neither "joiner" nor "leaver".
 
     Returns:
-        Computed result or status for the caller.
+        tuple[set[str], pd.DataFrame]: The unique event RICs and the raw
+            event table.
     """
     print("\n--- HISTORICAL MEMBERSHIP EVENTS ---")
 
@@ -171,10 +178,10 @@ def get_historical_event_rics():
 
 
 def get_reconstructed_rics():
-    """Get reconstructed rics from the current context.
+    """Read the RICs of the reconstructed historical S&P 500 membership.
 
     Returns:
-        Computed result or status for the caller.
+        set[str]: Unique RICs in the reconstructed universe dataset.
     """
     print("\n--- RECONSTRUCTED HISTORICAL MEMBERS ---")
 
@@ -205,10 +212,14 @@ def get_reconstructed_rics():
 
 
 def get_monthly_decision_dates():
-    """Get monthly decision dates from the current context.
+    """Select the first trading session of each month as a decision date.
+
+    Uses the dates of the historical price file between ``START_DATE`` and
+    ``END_DATE``. Raises ``ValueError`` if no dates exist or a month is
+    missing.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DatetimeIndex: One decision date per calendar month.
     """
     print("\n--- FULL RESEARCH CALENDAR ---")
 
@@ -284,15 +295,21 @@ def build_master_instruments(
     event_rics,
     reconstructed,
 ):
-    """Construct master instruments from the supplied inputs.
+    """Build the master table of all RICs ever seen in any source.
+
+    A RIC is included if it appears in the current, event or reconstructed
+    sources. The table flags the source of each RIC, derives base RIC and
+    ticker symbol, and marks RICs whose identifiers need review because
+    several RICs share a base RIC or ticker.
 
     Args:
-        current: Input to the build_master_instruments operation.
-        event_rics: Input to the build_master_instruments operation.
-        reconstructed: Input to the build_master_instruments operation.
+        current (set[str]): RICs of the current constituents.
+        event_rics (set[str]): RICs from the historical events.
+        reconstructed (set[str]): RICs from the reconstructed membership.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per RIC with source flags, identifier counts,
+            ``Identifier Review Required`` and unchecked coverage flags.
     """
     print("\n--- EVER-MEMBER INSTRUMENT UNIVERSE ---")
 
@@ -379,14 +396,20 @@ def build_collection_grid(
     master,
     decision_dates,
 ):
-    """Construct collection grid from the supplied inputs.
+    """Build the planned data-collection grid of every RIC and decision date.
+
+    Eligibility is not decided here; the availability columns are left empty
+    until prices and options have been collected. Raises ``ValueError`` on
+    duplicate records.
 
     Args:
-        master: Input to the build_collection_grid operation.
-        decision_dates: Input to the build_collection_grid operation.
+        master (pd.DataFrame): Output of ``build_master_instruments``.
+        decision_dates (pd.DatetimeIndex): Output of
+            ``get_monthly_decision_dates``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per decision date and RIC with the empty
+            availability columns.
     """
     print("\n--- FULL-PERIOD COLLECTION GRID ---")
 
@@ -424,7 +447,14 @@ def build_collection_grid(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Build the ever-member research universe and save it.
+
+    Collects the RICs from the three sources, creates the master table,
+    decision dates and collection grid, and writes them as parquet and CSV
+    files together with a JSON manifest to ``OUTPUT``.
+
+    Returns:
+        None: Writes the output files and prints a summary.
     """
     print("\n--- RESEARCH CONFIGURATION ---")
 
