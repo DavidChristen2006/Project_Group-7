@@ -1,6 +1,7 @@
-"""lseg_api/option_history.py: hedge research implementation.
+"""Fetch daily historical option quotes from LSEG as a fallback.
 
-Functions are documented at their point of definition.
+Provides the latest valid bid/ask quote of an option contract and fills
+missing current quotes of an option table with recent historical ones.
 Historical outputs are research estimates, not executable orders.
 
 AI use:
@@ -15,14 +16,15 @@ import time
 
 
 def get_latest_option_quote(option_ric, count=10):
-    """Get latest option quote from the current context.
+    """Get the latest valid daily bid/ask quote of an option from LSEG.
 
     Args:
-        option_ric: Input to the get_latest_option_quote operation.
-        count: Input to the get_latest_option_quote operation.
+        option_ric: Reuters Instrument Code of the option contract.
+        count: Number of recent daily observations to retrieve.
 
     Returns:
-        Computed result or status for the caller.
+        dict | None: RIC, date, BID, ASK, MID and SPREAD of the latest valid
+        quote, or None if no valid quote exists.
     """
     history_df = ld.get_history(
         universe=option_ric,
@@ -77,16 +79,26 @@ def fill_historical_option_quotes(
     count=5,
     max_age_days=7
 ):
-    """Perform the fill historical option quotes operation for this research workflow.
+    """Fill missing current option quotes with recent historical quotes.
+
+    Rows without a valid current bid/ask are completed with the latest valid
+    daily quote no older than max_age_days (batch retrieval, with individual
+    retries if a batch fails). Filled rows are marked in "QuoteSource" and
+    "QuoteDate".
 
     Args:
-        options: Input to the fill_historical_option_quotes operation.
-        batch_size: Input to the fill_historical_option_quotes operation.
-        count: Input to the fill_historical_option_quotes operation.
-        max_age_days: Input to the fill_historical_option_quotes operation.
+        options: Option table with "RIC", "BID" and "ASK" columns.
+        batch_size: Number of contracts per LSEG history request.
+        count: Number of recent daily observations to retrieve.
+        max_age_days: Maximum age of an accepted historical quote in days.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Copy of the table with filled quotes and the added
+        columns "QuoteSource" ("Current" or "Historical") and "QuoteDate".
+
+    Notes:
+        Errors of a batch request are printed and the batch is retried contract
+        by contract; they are not raised.
     """
     result = options.copy()
 
