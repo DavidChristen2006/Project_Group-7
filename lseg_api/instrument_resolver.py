@@ -41,7 +41,10 @@ BASIC_SELECT = (
 
 
 class TickerLookupError(ValueError):
-    """A ticker could not be resolved unambiguously."""
+    """ Signal invalid ticker input, failed discovery, or unresolved candidates.
+
+    Raised when instrument lookup cannot provide an acceptable,
+    unambiguous result."""
 
 
 def _is_true(value) -> bool:
@@ -64,7 +67,30 @@ def normalize_candidates(
     ticker: str,
     raw_frames: list[pd.DataFrame],
 ) -> pd.DataFrame:
-    """Keep exact, active ticker matches without duplicate RICs."""
+    """Normalize, filter, and deduplicate instrument search results.
+
+    Ignore None and empty responses. Require RIC and TickerSymbol
+    columns and fill missing optional metadata columns with pd.NA.
+
+    Strip RIC whitespace and normalize candidate ticker symbols to
+    uppercase. Retain exact ticker matches with nonempty RICs and
+    AssetState values of AC, ACTIVE, or missing.
+
+    Derive primary-listing and US-exchange flags. Sort US listings first,
+    then primary listings, then RIC alphabetically, and retain one row
+    per RIC.
+
+    Args:
+        ticker (str): Already normalized, uppercase ticker to match.
+        raw_frames (list[pd.DataFrame]): Search response tables.
+            None and empty entries are ignored.
+
+    Returns:
+        pd.DataFrame: Canonical instrument metadata with "_primary"
+            and "_usa" boolean flags and a reset index. If no nonempty
+            responses are supplied, returns an empty table containing
+            only the canonical metadata columns.
+    """
 
     columns = [
         "RIC",
@@ -202,7 +228,21 @@ def choose_ric(
     ticker: str,
     candidates: pd.DataFrame,
 ) -> str:
-    """Select a uniquely identifiable US instrument."""
+    """Select an instrument using US-listing preferences.
+
+    Prefer a single primary US listing, followed by a single US listing.
+    Also accept a sole candidate when its exchange country is missing.
+    Otherwise, report the unresolved lookup with up to 12 suggestions.
+
+    Args:
+        ticker (str): Ticker used in lookup error messages.
+        candidates (pd.DataFrame): Normalized candidates containing
+            "_usa", "_primary", "RIC", "RCSExchangeCountryLeaf",
+            and "ExchangeName" when nonempty.
+
+    Returns:
+        str: RIC of the selected instrument.
+"""
 
     if candidates.empty:
         raise TickerLookupError(
@@ -267,7 +307,22 @@ def choose_ric(
 def search_lseg_ticker(
     ticker: str,
 ) -> pd.DataFrame:
-    """Search active equity and fund quote records in LSEG."""
+    """Search LSEG equity and fund quotes for an exact ticker match.
+
+    Open an LSEG session and request up to 100 results per quote view.
+    Try RICH_SELECT first, falling back to BASIC_SELECT if the request
+    fails or returns an unexpected response type.
+
+    Collect successful responses, close the session after the search
+    attempts, and normalize the candidate tables.
+
+    Args:
+        ticker (str): Ticker inserted into the exact TickerSymbol filter.
+
+    Returns:
+        pd.DataFrame: Normalized instrument candidates. May be empty
+            when successful searches produce no qualifying matches.
+    """
 
     import lseg.data as ld
 
@@ -359,7 +414,20 @@ def search_lseg_ticker(
 def resolve_lseg_ric(
     user_symbol: str,
 ) -> str:
-    """Resolve a friendly ticker or accept an explicit RIC."""
+    """Resolve a friendly ticker or accept an explicitly supplied RIC.
+
+    Strip whitespace and uppercase the input. Return a PINNED_RICS
+    mapping when available. Otherwise, accept symbols containing "."
+    or "^" directly without verifying their existence through discovery.
+
+    Validate remaining ticker formats, search LSEG, and select a candidate.
+
+    Args:
+        user_symbol (str): Ticker symbol or full LSEG RIC.
+
+    Returns:
+        str: Pinned RIC, normalized explicit RIC, or discovered RIC.
+    """
 
     symbol = user_symbol.strip().upper()
 
@@ -395,7 +463,18 @@ def resolve_lseg_ric(
 
 
 def main() -> None:
-    """Run the module entry point and its workflow.
+    """Resolve command-line symbols and print their LSEG RICs.
+
+    Process each supplied symbol independently. Print either its resolved
+    RIC or a handled TickerLookupError, then continue to the next symbol.
+    Other exceptions propagate.
+
+    Args:
+        None. Inputs are supplied through command-line arguments.
+
+    Command-line arguments:
+        symbols (list[str]): Required positional argument containing
+            one or more ticker symbols or full LSEG RICs.
     """
     parser = argparse.ArgumentParser(
         description=__doc__

@@ -263,7 +263,23 @@ def evaluate_comparison(
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Compare original and uncertainty-adjusted historical hedge recommendations.
+
+    Parse and validate risk and calibration settings, resolve input paths,
+    and load prediction and unhedged-outcome data. Pass these inputs to
+    evaluate_comparison() and print the resulting summary.
+
+    Save detailed comparisons, summary statistics, and calibration results
+    in the evaluation directory.
+
+    Args:
+        None. Inputs are supplied through command-line arguments.
+
+    Returns:
+        None: Prints the comparison summary and saves:
+            - uncertainty_comparison.parquet
+            - uncertainty_summary.csv
+            - uncertainty_calibration.csv
     """
     parser = argparse.ArgumentParser(
         description=(

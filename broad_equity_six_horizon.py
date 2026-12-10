@@ -6,13 +6,14 @@ during training; ``live_features`` fetches recent prices for live forecasts.
 No historical option returns are invented. Results and models are written to
 ``data/processed/ml_experiments/broad_equity_six_horizon_v1``.
 
+
 Usage:
     py broad_equity_six_horizon.py --train
     
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
-    Tools, Scope and the team's own contribution are described in
-    detail in DECLARATION_of_AI_Use.pdf.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations
@@ -109,12 +110,6 @@ def read_data():
     Returns:
         DataFrame sorted by ``KEY`` with one row per stock, decision date and
         horizon: outcome date, ``FEATURES`` and ``TARGETS``.
-
-    Raises:
-        FileNotFoundError: If the SQLite store or the feature file is missing.
-        ValueError: If keys are duplicated, features use future information,
-            outcome dates are invalid, no valid labels remain, fewer than
-            three stocks remain, or an anchor horizon is missing.
     """
     if not DB.is_file():
         raise FileNotFoundError(DB)
@@ -339,6 +334,7 @@ def chronological_split(data):
     Raises:
         ValueError: If fewer than 15 decision dates exist or a part is empty
             after purging.
+        Computed result or status for the caller.
     """
     dates = sorted(
         data["Decision Date"].unique()
@@ -435,6 +431,7 @@ def checked_predict(model, x):
 
     Raises:
         ValueError: If the shape is wrong or a value is not finite.
+        Computed result or status for the caller.
     """
     prediction = np.asarray(
         model.predict(x),
@@ -1048,7 +1045,7 @@ def forecast(
 
     Raises:
         ValueError: If the feature schema differs from the manifest, the risk
-            appetite is invalid, or ``live_features`` fails.
+        appetite is invalid, or ``live_features`` fails.
     """
     manifest = json.loads(
         (
@@ -1156,6 +1153,7 @@ def render_stock_risk(
     """Display stock risk in the user interface (Streamlit).
 
     Args:
+        snapshot: Result of ``get_snapshot``.
         snapshot: Result of ``get_snapshot``.
         appetite: ``"Low"``, ``"Balanced"`` or ``"High"``.
 

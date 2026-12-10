@@ -86,10 +86,14 @@ REQUIRED_COLUMNS = list(dict.fromkeys(
 
 
 def find_experiments() -> list[Path]:
-    """Perform the find experiments operation for this research workflow.
+    """Find experiment files matching the required folder-name conventions.
+
+    Args:
+        None. Uses the module-level ROOT directory.
 
     Returns:
-        Computed result or status for the caller.
+        list[Path]: Sorted paths to matching experiment files.
+            Returns an empty list when no files match.
     """
     base = ROOT / "candidate_backtests"
 
@@ -351,7 +355,30 @@ def build_features(
 
 def main() -> None:
 
-    """Run the module entry point and its workflow.
+    """Create and save the consolidated AAPL machine-learning dataset.
+
+    Find matching experiments, load their records, validate candidate
+    data, and remove consistent duplicates. Build the feature table,
+    extract TARGETS, and assemble candidate metadata.
+
+    Retain missing feature values so that later model-training pipelines
+    can learn imputation using training observations only.
+
+    Save the dataset tables and a manifest containing source experiments,
+    record counts, date coverage, and feature and target names.
+    Print processing statistics and yearly dataset coverage.
+
+    Args:
+        None. Uses the module-level ROOT and OUTPUT directories.
+
+    Returns:
+        None: Prints dataset statistics and writes:
+            - candidate_dataset.parquet
+            - features.parquet
+            - targets.parquet
+            - metadata.parquet
+            - dataset_manifest.json
+
     """
     paths = find_experiments()
 

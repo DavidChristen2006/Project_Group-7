@@ -1129,28 +1129,7 @@ def main():
 
     Args:
         None. Inputs are supplied through command-line arguments.
-
-    Command-line arguments:
-        --dataset (str): Required path to an existing dataset file.
-        --output-dir (str): Required path to a new output directory.
-            The path must not already exist.
-        --validation-start (str, optional): Validation start date.
-            Defaults to "2023-07-03".
-        --test-start (str, optional): Test start date and exclusive
-            cutoff for eligible validation outcomes.
-            Defaults to "2024-01-02".
-        --test-end (str, optional): Test end date.
-            Defaults to "2024-12-31".
-        --min-training-dates (int, optional): Minimum number of training
-            dates passed to the walk-forward evaluation.
-            Defaults to 6.
-        --min-validation-decisions (int, optional): Minimum validation
-            decision count passed to model selection.
-            Defaults to 10.
-        --drawdown-weight (float, optional): Weight applied to drawdown
-            improvement in the utility target.
-            Defaults to 0.0.
-
+        
     Returns:
         None: Writes output files and prints evaluation summaries.
     """

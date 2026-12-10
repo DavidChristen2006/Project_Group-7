@@ -26,9 +26,6 @@ def data_path(*parts: str) -> Path:
 
     Returns:
         Resolved path within the local data directory.
-
-    Raises:
-        ValueError: If the requested segments attempt directory traversal.
     """
     path = DATA_DIR.joinpath(*parts).resolve()
     if not path.is_relative_to(DATA_DIR.resolve()):

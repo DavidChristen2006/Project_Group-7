@@ -101,15 +101,6 @@ def prepare(frame: pd.DataFrame) -> pd.DataFrame:
         Cleaned copy sorted by ``IDENTITY`` with numeric features, ``Strategy``
         as text and finite labels.
 
-    Raises:
-        ValueError: If a required column is missing, keys are missing or
-            duplicated, an outcome date does not follow its decision date, a
-            horizon is not in ``ANCHORS``, a hedge path is incomplete, a row is
-            provisional, unverified or ineligible, option roots are explicitly
-            unverified, outcomes conflict within a decision, spot prices are
-            invalid, labels or features are not finite, or labels do not
-            reconcile.
-
     Notes:
         Missing short-leg bids and other missing numeric features are set to 0.
     """
@@ -413,10 +404,6 @@ def split_history(df):
         test_start)``. ``train_before_test`` holds everything decided and
         matured before the test start and is used to fit the models scored on
         the test set. The two start dates are ISO date strings.
-
-    Raises:
-        ValueError: If fewer than 12 distinct decision dates exist or a
-            partition is empty.
     """
 
     dates = sorted(
@@ -498,9 +485,6 @@ def decisions(frame, predictions, risk_weight):
         DataFrame with one row per decision: stock, decision date (text),
         horizon, chosen strategy, and realised utility, return improvement and
         drawdown improvement (0 for No Hedge).
-
-    Raises:
-        ValueError: If the predictions have the wrong shape or are not finite.
     """
 
     if (
@@ -679,11 +663,6 @@ def train():
 
     Returns:
         None.
-
-    Raises:
-        FileNotFoundError: If ``SOURCE`` is missing.
-        ValueError: If a horizon has no completed outcomes, or from ``prepare``
-            and ``split_history``.
 
     Notes:
         The saved final models also use the test period, so the test scores do
@@ -967,12 +946,6 @@ def infer(snapshot, appetite):
         ``Strategy``, ``Candidate ID`` or ``"NO_HEDGE"``, and the forecasts in
         percentage points), the saved manifest, and the requested and used
         horizon.
-
-    Raises:
-        FileNotFoundError: If the saved manifest is missing.
-        ValueError: If the appetite is unknown, the feature schema differs from
-            the manifest, fewer than 100 shares are held, a model file lies
-            outside ``OUTPUT`` or a model returns invalid predictions.
     """
 
     from data_pipeline.live_research_candidate_ml import (
@@ -1148,9 +1121,6 @@ def render_recommendation(snapshot, appetite):
     Returns:
         None: Renders widgets. If ``infer`` fails, a warning is shown and the
         function returns.
-
-    Raises:
-        FileNotFoundError: If ``validation_models.csv`` is missing.
 
     Notes:
         Payoffs apply at option expiry, which can differ from the requested

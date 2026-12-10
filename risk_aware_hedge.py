@@ -71,9 +71,6 @@ def price_history(conn, ric):
     Returns:
         Float series of closes indexed by normalised date, ascending; empty
         if the instrument has no rows.
-        
-    Raises:
-        ValueError: If a date is invalid or an adjusted close is duplicated.
     """
     frame = pd.read_sql_query(
         "SELECT date, close FROM prices "
@@ -114,12 +111,6 @@ def attach_prior_risk_features(candidates):
     Returns:
         ``candidates`` joined with the ``RISK_FEATURES`` columns (inner join,
         rows without features are removed).
-
-    Raises:
-        FileNotFoundError: If the research store is missing.
-        ValueError: If the SPY.P history is too short or not ascending, no
-            decision has features, feature keys are duplicated, or fewer than
-            12 opportunities remain.
     """
     if not DB.exists():
         raise FileNotFoundError(DB)
@@ -316,9 +307,6 @@ def predict(model, frame, enhanced):
     Returns:
         Float array of shape ``(len(frame), 2)``: predicted return effect and
         drawdown effect (columns 0 and 1) relative to No Hedge.
-
-    Raises:
-        ValueError: If the shape is wrong or a value is not finite.
     """
     fields = (
         EXTENDED_FEATURES
@@ -1258,9 +1246,6 @@ def main():
 
     Returns:
         None.
-
-    Raises:
-        SystemExit: If ``--train`` is not given.
     """
     parser = argparse.ArgumentParser(
         description=__doc__,

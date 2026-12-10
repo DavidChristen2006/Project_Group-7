@@ -340,15 +340,6 @@ def main():
     Args:
         None. Inputs are supplied through command-line arguments.
 
-    Command-line arguments:
-        --dataset (str, optional): Dataset path passed to load_ml_dataset.
-            Defaults to None, using the loader's default dataset.
-        --test-start (str, optional): First eligible evaluation date.
-            Defaults to "2023-07-03".
-        --output-dir (str, optional): Destination for evaluation files.
-            Defaults to PROJECT_ROOT/data/processed/ml_evaluations/
-            walk_forward_YYYYMMDD, using the normalized start date.
-
     Returns:
         None: Prints evaluation summaries and saves:
             - walk_forward_predictions.parquet

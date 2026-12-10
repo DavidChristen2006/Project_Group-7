@@ -217,10 +217,6 @@ def future_market_days(
     Returns:
         Timezone-naive, midnight-normalized ``pd.DatetimeIndex`` of exactly
         ``count`` ascending session dates. The last entry is the hedge target date.
-
-    Raises:
-        ValueError: If ``count`` is out of range or the NYSE calendar does not
-        cover enough sessions.
     """
 
     if not 1 <= count <= MAX_HORIZON_SESSIONS:
@@ -261,11 +257,6 @@ def sessions_for_end_date(
     Returns:
         Number of sessions after ``as_of`` up to and including the first
         session on or after ``end_date``.
-
-    Raises:
-        ValueError: If ``end_date`` is not after ``as_of``, lies more than
-            20 years ahead, has no following NYSE session, or exceeds
-            ``MAX_HORIZON_SESSIONS``.
     """
 
     if end_date <= as_of:
@@ -417,10 +408,6 @@ def get_snapshot(
         options), ``meta`` (quote sources, timestamps, selected contracts,
         limitations), ``table`` (expiration scenarios, empty without options),
         ``liquid_options`` (candidate quotes) and ``has_direct_options``.
-
-    Raises:
-        Exception: Errors from the stock price retrieval are not caught.
-            Option retrieval errors are stored in ``meta`` instead.
     """
 
     import lseg.data as ld
@@ -1100,10 +1087,6 @@ def evaluate_cross_hedge(
         (ETF share hedge), ``option_structures``, ``option_net_deltas``,
         ``option_leg_deltas``, ``option_issue``, ``option_selected``,
         ``option_scenarios`` and ``option_fee_per_contract``.
-
-    Raises:
-        ValueError: If the ETF equals the stock, beta is not finite, or the
-            selected scenario is not in the ETF share stress table.
     """
 
     import lseg.data as ld

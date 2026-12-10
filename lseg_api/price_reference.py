@@ -23,7 +23,20 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class PriceReference:
-    """Represent PriceReference within the hedge research workflow.
+    """Store an immutable reference price and its source metadata.
+
+    Attributes:
+        value (float): Numeric reference price.
+        source (str): Source identifier, such as "existing_price_wrapper"
+            or "TR.PriceClose".
+        price_date (date or None): Closing-price observation date when
+            confirmed. None for wrapper prices or unavailable dates.
+        is_close_fallback (bool): Whether the price came from the
+            closing-price fallback.
+
+    Notes:
+        Price validation is performed by get_reference_price(), not
+        by the dataclass constructor.
     """
     value: float
     source: str
@@ -32,7 +45,26 @@ class PriceReference:
 
 
 def get_reference_price(ric: str) -> PriceReference:
-    """Return a valid current-wrapper price or closing reference."""
+    """Retrieve a positive, finite reference price for an instrument.
+
+    First call the existing equity-price wrapper. Validate and return
+    its result when it is not None. An invalid wrapper result raises
+    an error rather than triggering the fallback.
+
+    If the wrapper returns None, request TR.PriceClose. Filter responses
+    to the requested instrument when an Instrument column is present,
+    require exactly one numeric closing-price value, and validate it.
+
+    Attempt a separate request for the closing-price observation date.
+    If the date is unavailable or its retrieval fails, leave it as None.
+
+    Args:
+        ric (str): LSEG Reuters Instrument Code of the requested instrument.
+
+    Returns:
+        PriceReference: Positive, finite price with its source identifier,
+            optional observation date, and closing-fallback flag.
+    """
 
     import lseg.data as ld
 

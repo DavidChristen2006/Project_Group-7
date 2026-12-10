@@ -419,7 +419,28 @@ def summarize_results(results):
 
 
 def main():
-    """Run the module entry point and its workflow.
+    """Evaluate historical hedge recommendations under a predicted drawdown limit.
+
+    Parse the drawdown limit, resolve input paths, and load predictions
+    and unhedged outcomes. Evaluate the risk-return policy and summarize
+    its results.
+
+    Print recommendation details, summary statistics, and selected-strategy
+    counts by model. Multiply displayed actual improvement and drawdown
+    values by 100; preserve the original scale in saved detailed results.
+
+    Create the output directory if needed and save recommendations and
+    summary statistics using filenames containing the drawdown limit.
+
+    Args:
+        None. Inputs are supplied through command-line arguments.
+
+    Returns:
+        None: Prints evaluation results and saves:
+            - risk_return_recommendations_<risk_tag>.parquet
+            - risk_return_summary_<risk_tag>.csv
+            The risk tag uses four decimal places with "." replaced
+            by "p"; for example, 0.10 becomes "0p1000".
     """
     parser = argparse.ArgumentParser()
 
