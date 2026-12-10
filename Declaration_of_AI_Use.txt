@@ -71,7 +71,7 @@ ddress missing or inconsistent data, verify data coverage, and troubleshoot erro
 retrieval.
 
 ### 3.4 Financial-Mathematical Calculations and Hedging Metrics hodik
-**Scope: Comprehensive**
+**Scope: Extensive**
 
 The AI ​​(ChatGPT/GPT-6.2) assisted in the conceptualization and implementation of financial mathematical 
 calculations—such as option pricing and the calibration of implied volatility—as well as in the creation 
@@ -80,7 +80,7 @@ hedging strategies. Furthermore, it helped translate mathematical concepts into 
 potential numerical or methodological issues.
 
 ### 3.5 Machine Learning and Historical Research
-**Scope: Comprehensive**
+**Scope: Extensive**
 
 ChatGPT (GPT-6.2) assisted in the creation of features and target variables, the implementation of routines 
 for training and evaluating machine learning models, chronological data splitting, model comparison, and the 
@@ -116,9 +116,10 @@ due to inconsistencies such as incorrect function names, references to non-exist
 assumptions regarding the existing codebase. As the project’s complexity increased, the AI ​​would sometimes 
 produce code based on outdated or incorrect assumptions about the current implementation. In such instances, 
 the team had to identify the issues, provide additional context, correct the suggestions, and guide the AI 
-​​toward solutions that were compatible with the actual project. ### 3.8 Written Documentation and Presentation 
-Materials
-**Scope: Comprehensive**
+​​toward solutions that were compatible with the actual project. 
+
+### 3.8 Written Documentation and Presentation Materials
+**Scope: Extensive**
 
 ChatGPT (GPT-6.2) and Claude (Sonnet 5.5) were utilized to draft explanations regarding the application, 
 the research process, model training and evaluation, as well as technical code documentation. This document 
