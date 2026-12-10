@@ -7,7 +7,6 @@ during training; ``live_features`` fetches recent prices for live forecasts.
 No historical option returns are invented. Results and models are written to
 ``data/processed/ml_experiments/broad_equity_six_horizon_v1``.
 
-
 Usage:
     py broad_equity_six_horizon.py --train
     
