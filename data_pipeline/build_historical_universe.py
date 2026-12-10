@@ -1,4 +1,3 @@
-
 """Reconstruct point-in-time S&P 500 membership from LSEG.
 
 The configured default LSEG Platform session is used.
@@ -36,13 +35,14 @@ MAX_CONSTITUENTS = 550
 
 
 def clean_ric(value):
-    """Perform the clean ric operation for this research workflow.
+    """Normalize a raw RIC value and discard empty or null-like entries.
 
     Args:
-        value: Input to the clean_ric operation.
+        value: Raw cell value from an LSEG response (string, NaN or None).
 
     Returns:
-        Computed result or status for the caller.
+        str | None: The stripped RIC, or None if the value is missing or one of
+        "nan", "none", "null", "<na>".
     """
     if pd.isna(value):
         return None
@@ -58,13 +58,13 @@ def clean_ric(value):
 
 
 def normalized_column(column):
-    """Perform the normalized column operation for this research workflow.
+    """Reduce a column name to a lowercase alphanumeric key for matching.
 
     Args:
-        column: Input to the normalized_column operation.
+        column: Column name as returned by LSEG.
 
     Returns:
-        Computed result or status for the caller.
+        str: Lowercase name with all non-alphanumeric characters removed.
     """
     return re.sub(
         r"[^a-z0-9]+",
@@ -74,15 +74,18 @@ def normalized_column(column):
 
 
 def identify_column(frame, candidates, label):
-    """Perform the identify column operation for this research workflow.
+    """Find the actual column of a frame that matches one of several candidate names.
 
     Args:
-        frame: Input to the identify_column operation.
-        candidates: Input to the identify_column operation.
-        label: Input to the identify_column operation.
+        frame: DataFrame whose columns are searched.
+        candidates: Candidate column names, in order of preference.
+        label: Human-readable description of the column, used in the error message.
 
     Returns:
-        Computed result or status for the caller.
+        str: The matching column name as it appears in the frame.
+
+    Raises:
+        ValueError: If none of the candidates matches a column.
     """
     lookup = {
         normalized_column(col): col
@@ -104,8 +107,14 @@ def identify_column(frame, candidates, label):
 def get_decision_dates():
     """Get decision dates from the current context.
 
+    Reads the unique, sorted decision dates from the AAPL metadata file.
+
     Returns:
-        Computed result or status for the caller.
+        pandas.DatetimeIndex: Unique, normalized and ascending decision dates.
+
+    Raises:
+        ValueError: If the "Decision Date" column is missing, contains invalid
+            dates, or no dates are found.
     """
     path = AAPL_DATA / "metadata.parquet"
 
@@ -141,8 +150,15 @@ def get_decision_dates():
 def get_current_constituents():
     """Get current constituents from the current context.
 
+    Downloads the current S&P 500 members from LSEG and checks that the count
+    is plausible.
+
     Returns:
-        Computed result or status for the caller.
+        set[str]: RICs of the current index constituents.
+
+    Raises:
+        ValueError: If LSEG returns no data or the constituent count lies
+            outside the expected range (possible truncation).
     """
     print("\n--- CURRENT INDEX CONSTITUENTS ---")
 
@@ -260,13 +276,21 @@ def get_constituent_changes(start_date, end_date):
 
 
 def normalize_changes(raw_changes):
-    """Perform the normalize changes operation for this research workflow.
+    """Convert raw LSEG joiner/leaver records into a clean, sorted event table.
+
+    Maps direction labels to "Joiner"/"Leaver", drops duplicates and removes
+    balanced same-day joiner/leaver pairs (zero net end-of-day effect), which
+    are printed for auditing.
 
     Args:
-        raw_changes: Input to the normalize_changes operation.
+        raw_changes: Raw membership-change DataFrame from LSEG.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Columns "Change Date", "RIC" and "Change".
+
+    Raises:
+        ValueError: If date, RIC or direction is missing, a direction label is
+            unknown, or a same-day conflict is unbalanced.
     """
     date_column = identify_column(
         raw_changes,
@@ -605,6 +629,13 @@ def reconstruct_membership(
 
 def main():
     """Run the module entry point and its workflow.
+
+    Loads the decision dates, downloads current constituents and membership
+    changes from LSEG, reconstructs the historical universe and saves the
+    parquet/CSV/JSON outputs.
+
+    Returns:
+        None. Results are written to data/processed/historical_universe/.
     """
     dates = get_decision_dates()
 
