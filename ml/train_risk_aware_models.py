@@ -1,4 +1,3 @@
-
 """Risk-aware, chronological AAPL candidate-policy ML benchmark.
 
 Run from project root: py -m ml.train_risk_aware_models
@@ -33,8 +32,20 @@ SEED = 42
 def load_data():
     """Load data from stored research artifacts.
 
+    Reads features, targets, metadata and the candidate dataset, checks that
+    they are aligned and free of future-outcome columns, and derives the two
+    training targets "Return Benefit" and "Protection Benefit" (hedged minus
+    unhedged final return / maximum drawdown).
+
     Returns:
-        Computed result or status for the caller.
+        tuple[pandas.DataFrame, pandas.DataFrame]: The numeric feature matrix
+        and the candidate dataset including the derived benefit columns.
+
+    Raises:
+        ValueError: If row counts or metadata do not match, outcome columns
+            leak into the features, required columns are missing, targets are
+            non-finite, the benefits do not reconcile with the stored
+            improvements, or an outcome precedes its decision date.
     """
     x = pd.read_parquet(ROOT / "features.parquet").reset_index(drop=True)
     y = pd.read_parquet(ROOT / "targets.parquet").reset_index(drop=True)
@@ -207,19 +218,24 @@ def load_data():
 
 
 def build_model(name):
-    """Construct model from the supplied inputs.
+    """Construct an unfitted regression pipeline for a model name.
 
     Args:
-        name: Input to the build_model operation.
+        name: One of "OLS", "ElasticNet", "PCR", "PLS", "RandomForest" or
+            "XGBoost".
 
     Returns:
-        Computed result or status for the caller.
+        sklearn.pipeline.Pipeline: Median imputation (plus scaling for the
+        linear models) followed by the chosen regressor.
+
+    Raises:
+        ValueError: If the model name is unknown.
     """
     def impute():
-        """Perform the impute operation for this research workflow.
+        """Create the median imputer used at the start of each pipeline.
 
         Returns:
-            Computed result or status for the caller.
+            sklearn.impute.SimpleImputer: Median imputer that keeps empty features.
         """
         return SimpleImputer(
             strategy="median",
@@ -307,13 +323,15 @@ def build_model(name):
 def fit_pair(name, x_train, data_train):
     """Fit pair on the supplied research sample.
 
+    Trains one model per target: "Return Benefit" and "Protection Benefit".
+
     Args:
-        name: Input to the fit_pair operation.
-        x_train: Input to the fit_pair operation.
-        data_train: Input to the fit_pair operation.
+        name: Model name passed to build_model.
+        x_train: Training feature matrix.
+        data_train: Training candidate data containing both target columns.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Target name mapped to its fitted model.
     """
     models = {}
 
@@ -334,14 +352,15 @@ def fit_pair(name, x_train, data_train):
 
 
 def predict_pair(models, x):
-    """Perform the predict pair operation for this research workflow.
+    """Predict both benefit targets with a fitted model pair.
 
     Args:
-        models: Input to the predict_pair operation.
-        x: Input to the predict_pair operation.
+        models: Dictionary from fit_pair with the two fitted models.
+        x: Feature matrix to score.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[numpy.ndarray, numpy.ndarray]: Predicted return benefit and
+        predicted protection benefit, each as a flat float array.
     """
     return (
         np.asarray(
@@ -361,16 +380,27 @@ def make_policy(
     predicted_protection,
     risk_weight,
 ):
-    """Construct policy from the supplied inputs.
+    """Construct the hedging policy from the model predictions.
+
+    For every decision date, the candidate with the highest predicted utility
+    (return benefit plus risk_weight times protection benefit) is chosen. If
+    that utility is not positive, no hedge is taken. Realized benefits are
+    taken from the actual outcomes of the chosen candidate.
 
     Args:
-        data: Input to the make_policy operation.
-        predicted_return: Input to the make_policy operation.
-        predicted_protection: Input to the make_policy operation.
-        risk_weight: Input to the make_policy operation.
+        data: Candidate rows with outcomes and "Decision Date".
+        predicted_return: Predicted return benefit per row.
+        predicted_protection: Predicted protection benefit per row.
+        risk_weight: Weight (lambda) placed on the protection benefit.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: One row per decision date with the chosen strategy,
+        predicted and realized utility, return, drawdown and unhedged
+        reference values.
+
+    Raises:
+        ValueError: If lengths do not match, utility is non-finite, or the
+            unhedged baseline differs between candidates of the same date.
     """
     if (
         len(data) != len(predicted_return)
