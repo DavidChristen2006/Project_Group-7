@@ -23,7 +23,7 @@ application designed to help investors hedge existing stock positions against po
 (drawdowns). The approach originally proposed by the team consisted of three main elements and one primary 
 data source:
 
-- Drawdown forecasting:** Using machine learning to identify and predict potential loss scenarios for a 
+- Drawdown forecasting: Using machine learning to identify and predict potential loss scenarios for a 
 given stock, based on relevant variables such as volatility, beta, and other financial metrics.
 - Hedging strategy recommendations:** Utilizing the forecasted scenarios to suggest appropriate hedging 
 strategies—specifically through the use of options, such as "at-the-money" (ATM) or "out-of-the-money" (OTM) 
