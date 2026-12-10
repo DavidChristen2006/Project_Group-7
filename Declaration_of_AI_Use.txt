@@ -135,13 +135,13 @@ the team wrote a script and recorded it themselves.
 
 Overview:
 
-Tool/Model	            Purpose                                     Project Component
-ChatGPT / GPT-6.2	    Implementation of the                       Entire project
+Tool/Model              Purpose                                     Project Component
+ChatGPT / GPT-6.2       Implementation of the                       Entire project
                         project in Python code	
 
-Claude / Sonnet 5.5	    Understanding processes, docstrings,        Documentation, user interface, 
+Claude / Sonnet 5.5     Understanding processes, docstrings,        Documentation, user interface, 
                         UI simplification, visualizations,          simplification, project video
-                        video script, and animations	
+                        and animations	
 
 
 Citations:
