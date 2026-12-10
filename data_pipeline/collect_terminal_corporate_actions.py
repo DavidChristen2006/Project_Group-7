@@ -1,4 +1,3 @@
-
 """Collect LSEG event evidence for discontinued equity histories.
 
 Uses the default LSEG Platform Session.
@@ -57,8 +56,17 @@ GENERAL_EVENT_FIELDS = [
 def load_worklist() -> pd.DataFrame:
     """Load worklist from stored research artifacts.
 
+    Reads the generated terminal-event worklist, validates RICs and dates,
+    and sorts it by the number of affected decision windows (descending).
+
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: The worklist with normalized dates and numeric
+        "Affected Decision Windows".
+
+    Raises:
+        FileNotFoundError: If the worklist file does not exist.
+        ValueError: If fields are missing, RICs are blank or duplicated, or
+            last quote dates are unavailable.
     """
     if not WORKLIST_FILE.is_file():
         raise FileNotFoundError(WORKLIST_FILE)
@@ -131,16 +139,19 @@ def query_lseg(
     end: str,
 ) -> pd.DataFrame:
 
-    """Perform the query lseg operation for this research workflow.
+    """Request event data for one RIC from LSEG.
 
     Args:
-        ric: Input to the query_lseg operation.
-        family: Input to the query_lseg operation.
-        start: Input to the query_lseg operation.
-        end: Input to the query_lseg operation.
+        ric: Reuters Instrument Code to query.
+        family: Request family, "CAPITAL_CHANGE" or "GENERAL_EVENT".
+        start: Start date as ISO string (YYYY-MM-DD).
+        end: End date as ISO string (YYYY-MM-DD).
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: The response of ld.get_data for the chosen family.
+
+    Raises:
+        ValueError: If the request family is unknown.
     """
     if family == "CAPITAL_CHANGE":
         return ld.get_data(
@@ -169,13 +180,14 @@ def query_lseg(
 
 
 def safe_filename(ric: str) -> str:
-    """Perform the safe filename operation for this research workflow.
+    """Build a filesystem-safe, collision-resistant file stem for a RIC.
 
     Args:
-        ric: Input to the safe_filename operation.
+        ric: Reuters Instrument Code.
 
     Returns:
-        Computed result or status for the caller.
+        str: RIC with unsafe characters replaced by "_", followed by the first
+        eight characters of its SHA-256 hash.
     """
     safe = re.sub(
         r"[^A-Za-z0-9_.-]",
@@ -198,17 +210,21 @@ def process_query(
     raw_folder: Path,
 ) -> dict:
 
-    """Perform the process query operation for this research workflow.
+    """Run one LSEG query, save the raw response and summarize the outcome.
+
+    Errors are caught and recorded in the summary instead of being raised.
 
     Args:
-        ric: Input to the process_query operation.
-        family: Input to the process_query operation.
-        start: Input to the process_query operation.
-        end: Input to the process_query operation.
-        raw_folder: Input to the process_query operation.
+        ric: Reuters Instrument Code to query.
+        family: Request family, "CAPITAL_CHANGE" or "GENERAL_EVENT".
+        start: Start date as ISO string.
+        end: End date as ISO string.
+        raw_folder: Folder in which the raw response CSV is stored.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Summary with request status (for example "RETURNED_EVENT_FIELDS",
+        "NO_ROWS", "PLACEHOLDER_ONLY", "ERROR"), row counts, returned columns,
+        raw file path and error text.
     """
     summary = {
         "Underlying RIC": ric,
@@ -347,6 +363,17 @@ def process_query(
 
 def main() -> None:
     """Run the module entry point and its workflow.
+
+    Selects RICs from the terminal-event worklist (pilot or full run), queries
+    LSEG capital-change and general-event data for each, saves the raw
+    responses and a request summary, and prints a status overview.
+
+    Command-line options:
+        --limit: Number of priority RICs to query (default 10).
+        --all: Query the entire worklist.
+
+    Returns:
+        None. Results are written to the lseg_event_enrichment output folder.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
