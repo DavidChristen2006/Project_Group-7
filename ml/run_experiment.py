@@ -1,7 +1,11 @@
-"""ml/run_experiment.py: hedge research implementation.
+"""Run a complete historical hedging experiment in three stages.
 
-Functions are documented at their point of definition.
-Historical outputs are research estimates, not executable orders.
+Optionally downloads new historical observations from LSEG, consolidates
+the stored historical runs into one dataset and runs the walk-forward ML
+evaluation. Historical outputs are research estimates, not executable
+orders.
+
+Run with --ric, --start, --end and --test-start; see main() for all options.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -24,10 +28,13 @@ from ml.automatic_dataset import (
 
 
 def run_command(command):
-    """Perform the run command operation for this research workflow.
+    """Run a command in the project root and stop if it fails.
 
     Args:
-        command: Input to the run_command operation.
+        command: Command and arguments as a list of strings.
+
+    Raises:
+        subprocess.CalledProcessError: If the command exits with an error.
     """
     subprocess.run(
         command,
@@ -47,21 +54,30 @@ def run_experiment(
     shares=1000,
     horizons=None,
 ):
-    """Perform the run experiment operation for this research workflow.
+    """Run the download, consolidation and walk-forward evaluation stages.
+
+    Stage 1 (only if a download range is given) calls the historical
+    pipeline, stage 2 builds the combined dataset and stage 3 runs the
+    walk-forward ML validation.
 
     Args:
-        ric: Input to the run_experiment operation.
-        start_date: Input to the run_experiment operation.
-        end_date: Input to the run_experiment operation.
-        test_start: Input to the run_experiment operation.
-        cost_tag: Input to the run_experiment operation.
-        download_start: Input to the run_experiment operation.
-        download_end: Input to the run_experiment operation.
-        shares: Input to the run_experiment operation.
-        horizons: Input to the run_experiment operation.
+        ric: Reuters Instrument Code of the underlying.
+        start_date: First decision date of the dataset.
+        end_date: Last decision date of the dataset.
+        test_start: First date of the test period (after start_date).
+        cost_tag: Transaction-cost tag used to select historical runs.
+        download_start: Start of the optional new download (needs download_end).
+        download_end: End of the optional new download (needs download_start).
+        shares: Number of shares of the hedged position.
+        horizons: Hedge horizons in days; defaults to [21, 63, 126].
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pathlib.Path, pathlib.Path]: The dataset file and the evaluation
+        output directory.
+
+    Raises:
+        ValueError: If the dates are inconsistent, only one download date is
+            given or shares or horizons are not positive.
     """
     start = pd.Timestamp(start_date).normalize()
     end = pd.Timestamp(end_date).normalize()
@@ -184,6 +200,18 @@ def run_experiment(
 
 def main():
     """Run the module entry point and its workflow.
+
+    Parses the command-line options and runs the experiment.
+
+    Command-line options:
+        --ric, --start, --end, --test-start: Required underlying and dates.
+        --cost-tag: Optional transaction-cost tag.
+        --download-start, --download-end: Optional range of a new download.
+        --shares: Number of shares (default 1000).
+        --horizons: Hedge horizons in days (default 21 63 126).
+
+    Returns:
+        None. The result paths are printed by run_experiment.
     """
     parser = argparse.ArgumentParser(
         description=(
