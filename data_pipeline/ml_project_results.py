@@ -1,4 +1,3 @@
-
 """Views of saved stock-risk and hedge-candidate ML evaluations.
 
 Uses one evaluation run at a time.
@@ -33,13 +32,23 @@ def read_classification_validation(
     project_root: str | Path,
 ) -> pd.DataFrame:
 
-    """Load classification validation from stored research artifacts.
+    """Load the saved validation scores of the loss-breach classifiers.
+
+    Reads ``validation_all_models.csv`` of the 63-session classifier suite
+    and checks columns, numeric values, the 0-1 range of the metrics and
+    duplicate target/model rows.
 
     Args:
-        project_root: Input to the read_classification_validation operation.
+        project_root (str | Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per target and model with rows, events,
+            prevalence, Brier score, average precision and ROC AUC.
+
+    Raises:
+        FileNotFoundError: If the file is missing.
+        ValueError: If fields are missing, values are invalid, rows are
+            duplicated or the table is empty.
     """
     path = (
         Path(project_root)
@@ -116,13 +125,17 @@ def read_recorded_classifier_selection(
     project_root: str | Path,
 ) -> pd.DataFrame:
 
-    """Load recorded classifier selection from stored research artifacts.
+    """Load the classifier selection recorded by the training run.
 
     Args:
-        project_root: Input to the read_recorded_classifier_selection operation.
+        project_root (str | Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Table with ``Target`` and ``Selected Model``, or an
+            empty table if the file does not exist.
+
+    Raises:
+        ValueError: If the file lacks the required columns.
     """
     path = (
         Path(project_root)
@@ -151,13 +164,20 @@ def read_exploratory_regression_test(
     project_root: str | Path,
 ) -> pd.DataFrame:
 
-    """Load exploratory regression test from stored research artifacts.
+    """Load the exploratory regression test of the selected models.
+
+    Reads ``exploratory_selected_vs_median.csv`` of the 63-session
+    regression suite.
 
     Args:
-        project_root: Input to the read_exploratory_regression_test operation.
+        project_root (str | Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Target, model, test rows, MAE, RMSE, R2 and bias.
+
+    Raises:
+        FileNotFoundError: If the file is missing.
+        ValueError: If required columns are missing.
     """
     path = (
         Path(project_root)
@@ -198,13 +218,16 @@ def find_walkforward_runs(
     project_root: str | Path,
 ) -> list[Path]:
 
-    """Perform the find walkforward runs operation for this research workflow.
+    """Find the saved walk-forward runs.
+
+    Searches ``data/processed/ml_evaluations`` for folders containing
+    ``walk_forward_recommendations.parquet``.
 
     Args:
-        project_root: Input to the find_walkforward_runs operation.
+        project_root (str | Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        list[Path]: Sorted run folders, empty if none exist.
     """
     root = (
         Path(project_root)
@@ -226,13 +249,18 @@ def read_walkforward_recommendations(
     run_dir: str | Path,
 ) -> pd.DataFrame:
 
-    """Load walkforward recommendations from stored research artifacts.
+    """Load the recommendations of one saved walk-forward run.
 
     Args:
-        run_dir: Input to the read_walkforward_recommendations operation.
+        run_dir (str | Path): Folder of the run.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Recommendations with target, model, selected and best
+            strategy, outcomes, regret and correctness.
+
+    Raises:
+        FileNotFoundError: If the Parquet file is missing.
+        ValueError: If required fields are missing or the table is empty.
     """
     path = (
         Path(run_dir)
@@ -280,7 +308,18 @@ def summarize_walkforward(
     target: str,
     horizon: int,
 ) -> pd.DataFrame:
-    """Describe one historical experiment, without selecting a winner."""
+    """Summarise one saved experiment per model, without selecting a winner.
+
+    Args:
+        data (pd.DataFrame): Output of ``read_walkforward_recommendations``.
+        target (str): Prediction target to show.
+        horizon (int): Hedge horizon in trading sessions.
+
+    Returns:
+        pd.DataFrame: Per model the number of recorded decisions, mean regret,
+            mean selected outcome and correct-selection rate (in the stored
+            units), or an empty table if nothing matches.
+    """
 
     filtered = data.loc[
         data["Target"].eq(target)
@@ -343,13 +382,16 @@ def find_candidate_validation_tables(
     project_root: str | Path,
 ) -> list[Path]:
 
-    """Perform the find candidate validation tables operation for this research workflow.
+    """Find the saved candidate validation rankings.
+
+    Searches ``data/processed/ml_datasets`` for
+    ``model_benchmarks/validation_ranking.csv`` files.
 
     Args:
-        project_root: Input to the find_candidate_validation_tables operation.
+        project_root (str | Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        list[Path]: Sorted file paths, empty if none exist.
     """
     root = (
         Path(project_root)
@@ -370,13 +412,17 @@ def read_candidate_validation(
     path: str | Path,
 ) -> pd.DataFrame:
 
-    """Load candidate validation from stored research artifacts.
+    """Load one saved hedge-candidate validation ranking.
 
     Args:
-        path: Input to the read_candidate_validation operation.
+        path (str | Path): Path of ``validation_ranking.csv``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Ranking sorted by validation MAE.
+
+    Raises:
+        FileNotFoundError: If the file is missing.
+        ValueError: If required columns are missing.
     """
     path = Path(path)
 
@@ -411,7 +457,18 @@ def read_candidate_validation(
 def render_project_ml_results(
     project_root: str | Path,
 ) -> None:
-    """Render the saved historical ML evaluation dashboard."""
+    """Render the saved historical ML evaluations in Streamlit.
+
+    Shows five tabs: 63-session classification, exploratory regression test,
+    hedge-candidate walk-forward, candidate validation, and sources and
+    limitations. Nothing is retrained and no live data are used.
+
+    Args:
+        project_root (str | Path): Root folder of the project.
+
+    Returns:
+        None: Renders the widgets; load errors are shown as warnings.
+    """
 
     import streamlit as st
 
@@ -1030,4 +1087,3 @@ def render_project_ml_results(
             "Their results must not be pooled or "
             "treated as live hedging recommendations."
         )
-
