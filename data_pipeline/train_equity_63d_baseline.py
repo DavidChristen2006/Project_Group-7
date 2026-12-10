@@ -1,4 +1,3 @@
-
 """Train leakage-controlled, exploratory 63-session equity risk baselines.
 
 Input: local point-in-time equity feature and forward-outcome Parquet files.
@@ -68,11 +67,17 @@ SPLITS = {
 
 
 def check_keys(data: pd.DataFrame, source: str) -> None:
-    """Validate keys against the expected constraints.
+    """Check that a table has valid and unique decision-date/RIC keys.
+
+    Raises ``ValueError`` if a key column is missing, a key is empty or
+    duplicated, or a RIC is an empty string.
 
     Args:
-        data: Input to the check_keys operation.
-        source: Input to the check_keys operation.
+        data (pd.DataFrame): Table to check.
+        source (str): Name of the table, used in error messages.
+
+    Returns:
+        None.
     """
     missing = [col for col in KEY if col not in data]
 
@@ -88,13 +93,16 @@ def check_keys(data: pd.DataFrame, source: str) -> None:
 
 
 def bool_column(series: pd.Series) -> pd.Series:
-    """Perform the bool column operation for this research workflow.
+    """Convert a column of flag text to booleans.
+
+    Accepts "true", "false", "1" and "0" in any letter case. Raises
+    ``ValueError`` if a value is missing or not recognised.
 
     Args:
-        series: Input to the bool_column operation.
+        series (pd.Series): Column with the flags.
 
     Returns:
-        Computed result or status for the caller.
+        pd.Series: Boolean values.
     """
     values = series.astype("string").str.strip().str.lower()
 
@@ -112,13 +120,25 @@ def bool_column(series: pd.Series) -> pd.Series:
 
 
 def get_dataset(project: Path) -> pd.DataFrame:
-    """Get dataset from the current context.
+    """Load features and 63-session outcomes and build the eligible sample.
+
+    Reads the point-in-time feature and forward-outcome Parquet files,
+    checks keys and columns, and merges them one-to-one. Keeps only rows of
+    the conservative observed-snapshot sample with a complete 63-session
+    price path and checks that the targets are plausible (maximum loss not
+    negative, drawdown not positive).
 
     Args:
-        project: Input to the get_dataset operation.
+        project (Path): Root folder of the project.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Eligible observations sorted by ``KEY``, with
+            ``FEATURES``, ``TARGETS`` and the target exit date.
+
+    Raises:
+        FileNotFoundError: If an input file is missing.
+        ValueError: If keys, columns or values are invalid, or no eligible
+            observation remains.
     """
     features_file = (
         project
@@ -276,13 +296,23 @@ def split_data(
     panel: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
-    """Perform the split data operation for this research workflow.
+    """Split the sample chronologically into training, validation and test sets.
+
+    Uses the dates in ``SPLITS`` and requires at least 500 rows and four
+    decision dates per part. Training rows whose target ends after the
+    validation start, and validation rows whose target ends after the test
+    start, are purged so that no label overlaps a later period.
 
     Args:
-        panel: Input to the split_data operation.
+        panel (pd.DataFrame): Output of ``get_dataset``.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: Training,
+            validation and test data.
+
+    Raises:
+        ValueError: If a part is too small or empty after purging.
+        AssertionError: If targets still overlap the next period.
     """
     d = panel["Decision Date"]
 
@@ -375,10 +405,12 @@ def split_data(
 
 
 def make_models() -> dict:
-    """Construct models from the supplied inputs.
+    """Create the models compared for each target.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Model name mapped to an unfitted estimator: the training
+            median baseline, an Elastic Net and a histogram gradient
+            boosting regressor.
     """
     return {
         "train_median": DummyRegressor(
@@ -431,14 +463,17 @@ def admissible_prediction(
     target: str,
 ) -> np.ndarray:
 
-    """Perform the admissible prediction operation for this research workflow.
+    """Limit predictions to the valid range of the target.
+
+    Maximum drawdown cannot be positive and the other targets cannot be
+    negative.
 
     Args:
-        pred: Input to the admissible_prediction operation.
-        target: Input to the admissible_prediction operation.
+        pred (np.ndarray): Raw model predictions.
+        target (str): Name of the predicted target.
 
     Returns:
-        Computed result or status for the caller.
+        np.ndarray: Predictions clipped to the valid range.
     """
     pred = np.asarray(
         pred,
@@ -456,14 +491,14 @@ def evaluate(
     predicted: np.ndarray,
 ) -> dict:
 
-    """Perform the evaluate operation for this research workflow.
+    """Compute the error metrics of a set of predictions.
 
     Args:
-        actual: Input to the evaluate operation.
-        predicted: Input to the evaluate operation.
+        actual (np.ndarray): True target values.
+        predicted (np.ndarray): Predicted target values.
 
     Returns:
-        Computed result or status for the caller.
+        dict: ``MAE``, ``RMSE`` and ``R2`` as floats.
     """
     return {
         "MAE": float(
@@ -481,7 +516,18 @@ def evaluate(
 
 
 def main() -> None:
-    """Run the module entry point and its workflow.
+    """Train and evaluate the 63-session equity risk baselines.
+
+    For each of the three targets, the models are fitted on the training
+    data and the best one is selected by validation MAE. Only the selected
+    model and the training-median baseline are then evaluated on the test
+    data. Models, metrics, predictions, sample keys and a feature
+    specification are saved under
+    ``data/processed/ml_baselines/equity_63d_v1``. The project folder can be
+    set with ``--project-root``.
+
+    Returns:
+        None: Writes the output files and prints the results.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
