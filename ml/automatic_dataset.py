@@ -1,7 +1,11 @@
-"""ml/automatic_dataset.py: hedge research implementation.
+"""Build a machine-learning dataset automatically from stored historical runs.
 
-Functions are documented at their point of definition.
-Historical outputs are research estimates, not executable orders.
+Finds the historical hedge runs of one underlying, merges their
+observations for a date range without overlaps, checks consistency and
+saves the combined dataset to data/processed/ml_datasets/. Historical
+outputs are research estimates, not executable orders.
+
+Run with --ric, --start, --end and optionally --cost-tag.
 
 AI use:
     Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
@@ -41,14 +45,19 @@ UNIQUE_COLUMNS = [
 
 
 def discover_historical_runs(ric, cost_tag=None):
-    """Perform the discover historical runs operation for this research workflow.
+    """Find the stored historical-run feature files of one underlying.
+
+    Legacy runs without a transaction-cost tag are skipped.
 
     Args:
-        ric: Input to the discover_historical_runs operation.
-        cost_tag: Input to the discover_historical_runs operation.
+        ric: Reuters Instrument Code of the underlying.
+        cost_tag: If given, only runs with this transaction-cost tag are used.
 
     Returns:
-        Computed result or status for the caller.
+        list[pathlib.Path]: Paths of the "historical_ml_features.parquet" files.
+
+    Raises:
+        FileNotFoundError: If the runs directory does not exist.
     """
     if not RUNS_DIR.is_dir():
         raise FileNotFoundError(
@@ -88,16 +97,26 @@ def build_dataset(
     end_date,
     cost_tag=None,
 ):
-    """Construct dataset from the supplied inputs.
+    """Construct the combined dataset from the historical runs of one underlying.
+
+    Loads the runs, keeps observations in the date range, prefers runs with
+    more observations, drops overlapping observations, validates schema, keys
+    and dates, and saves the result as a parquet file.
 
     Args:
-        ric: Input to the build_dataset operation.
-        start_date: Input to the build_dataset operation.
-        end_date: Input to the build_dataset operation.
-        cost_tag: Input to the build_dataset operation.
+        ric: Reuters Instrument Code of the underlying.
+        start_date: First decision date to include.
+        end_date: Last decision date to include.
+        cost_tag: Transaction-cost tag; required if several configurations exist.
 
     Returns:
-        Computed result or status for the caller.
+        pathlib.Path: Location of the saved dataset.
+
+    Raises:
+        ValueError: If the dates are inverted, no runs or observations are
+            found, several cost configurations exist, columns or schemas are
+            incompatible, observations are duplicated or outcome dates are
+            invalid.
     """
     start = pd.Timestamp(start_date).normalize()
     end = pd.Timestamp(end_date).normalize()
@@ -290,15 +309,17 @@ def build_dataset(
 
 def main():
     """Run the module entry point and its workflow.
-    
-    Arg:
-    -ric (str): Required instrument identifier
-    - start (str): required start date, passed to build_dataset
-    - end (str): required end date, passed to build_dataset
-    - cost-tag (str, optional): Cost tag passed to build_dataset
+
+    Parses the command-line options and builds the dataset.
+
+    Command-line options:
+        --ric: Required instrument identifier.
+        --start: Required start date.
+        --end: Required end date.
+        --cost-tag: Optional transaction-cost tag.
 
     Returns:
-    - None: calls build_dataset without returning its result
+        None. The dataset path is printed by build_dataset.
     """
     parser = argparse.ArgumentParser()
 
