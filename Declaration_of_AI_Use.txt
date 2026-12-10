@@ -69,7 +69,7 @@ interpret financial and academic concepts relevant to the project.
 The AI ​(ChatGPT/ GPT-6.2) assisted in writing and refining Python code to retrieve market data via LSEG 
 Workspace (or the LSEG Data Library), identify historical option instruments, filter relevant observations, 
 manage cached data, preprocess datasets, and construct historical hedging scenarios. Furthermore, it helped 
-ddress missing or inconsistent data, verify data coverage, and troubleshoot errors encountered during data 
+address missing or inconsistent data, verify data coverage, and troubleshoot errors encountered during data 
 retrieval.
 
 ### 3.4 Financial-Mathematical Calculations and Hedging Metrics hodik
