@@ -1,4 +1,3 @@
-
 """Train nine ML models on historical AAPL option candidates.
 
 Training/validation use only outcomes matured by their cutoffs.
@@ -77,14 +76,23 @@ def load_candidates(
     drawdown_weight: float,
 ) -> pd.DataFrame:
 
-    """Load candidates from stored research artifacts.
+    """Load the candidate dataset, validate it and add the training target.
+
+    Reads the parquet file and checks columns, dates, unique keys, the
+    21-session horizon, allowed strategies, finite values, reconciled
+    returns and signed drawdowns. Missing optional option legs are set to
+    zero and option prices are expressed as a percentage of the spot price.
+    Raises ``ValueError`` if a check fails.
 
     Args:
-        path: Input to the load_candidates operation.
-        drawdown_weight: Input to the load_candidates operation.
+        path (Path): Parquet file with the candidate dataset.
+        drawdown_weight (float): Non-negative weight of the drawdown
+            improvement in the training target.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Validated candidates sorted by decision group and
+            candidate ID, including the column ``Training Target`` (hedge
+            improvement plus weighted drawdown improvement).
     """
     df = pd.read_parquet(path)
 
@@ -366,19 +374,22 @@ def load_candidates(
 
 def model_factory(seed: int) -> dict:
 
-    """Perform the model factory operation for this research workflow.
+    """Create the nine regression pipelines with their fixed settings.
 
     Args:
-        seed: Input to the model_factory operation.
+        seed (int): Random seed for the tree-based models.
 
     Returns:
-        Computed result or status for the caller.
+        dict: Model name mapped to an unfitted scikit-learn pipeline (OLS,
+            Ridge, Lasso, Elastic Net, PCR, PLS, Random Forest, Gradient
+            Boosting and XGBoost).
     """
     def prep():
-        """Perform the prep operation for this research workflow.
+        """Create the feature preprocessor shared by all models.
 
         Returns:
-            Computed result or status for the caller.
+            ColumnTransformer: Median imputation and standardisation of the
+                numeric features and one-hot encoding of the strategy.
         """
         return ColumnTransformer(
             [
@@ -517,10 +528,17 @@ def model_factory(seed: int) -> dict:
 def ex_ante_collar(
     pool: pd.DataFrame,
 ) -> pd.Series | None:
-    """Fixed 90% put / 110% call benchmark.
+    """Select the collar closest to a fixed 90% put / 110% call benchmark.
 
-    Selection uses known entry-time features only,
-    never the realized target.
+    The choice uses only features known at entry (strike distance, then net
+    premium and candidate ID as tie-breakers), never the realised target.
+
+    Args:
+        pool (pd.DataFrame): Candidates of one decision group.
+
+    Returns:
+        pd.Series | None: The selected collar, or None if the group has no
+            collar.
     """
 
     collars = pool.loc[
@@ -556,16 +574,24 @@ def date_choices(
     phase: str,
 ) -> pd.DataFrame:
 
-    """Perform the date choices operation for this research workflow.
+    """Select one hedge per decision date from the model predictions.
+
+    For each decision group, the candidate with the highest predicted
+    improvement is chosen, or "No Hedge" if that prediction is not
+    positive. The realised improvement is compared with a hindsight oracle
+    (best actual outcome, at least zero) to compute the regret. Raises
+    ``ValueError`` if the predictions are invalid.
 
     Args:
-        frame: Input to the date_choices operation.
-        predictions: Input to the date_choices operation.
-        model_name: Input to the date_choices operation.
-        phase: Input to the date_choices operation.
+        frame (pd.DataFrame): Candidates that were predicted.
+        predictions (np.ndarray): Predicted improvement, one per row of
+            ``frame``.
+        model_name (str): Name of the model that made the predictions.
+        phase (str): "Validation" or "Test".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per decision group with the selected
+            strategy, predicted and realised improvement, oracle and regret.
     """
     if (
         len(frame) != len(predictions)
@@ -658,14 +684,17 @@ def policy_choices(
     phase: str,
 ) -> pd.DataFrame:
 
-    """Perform the policy choices operation for this research workflow.
+    """Evaluate the fixed benchmark policies on every decision date.
+
+    The benchmarks are "No Hedge" and "Always Collar 90/110".
 
     Args:
-        frame: Input to the policy_choices operation.
-        phase: Input to the policy_choices operation.
+        frame (pd.DataFrame): Candidates to evaluate.
+        phase (str): "Validation" or "Test".
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: One row per decision group and policy, in the same
+            format as ``date_choices`` (predicted improvement is NaN).
     """
     rows = []
 
@@ -726,16 +755,23 @@ def create_splits(
     test_end: str,
 ):
 
-    """Construct splits from the supplied inputs.
+    """Split the candidates chronologically into training and evaluation sets.
+
+    Training rows need both their decision and outcome dates before the
+    cutoff, so only matured outcomes are used. Raises ``ValueError`` if the
+    dates are not ordered, a partition is empty or the maturity rule is
+    violated.
 
     Args:
-        df: Input to the create_splits operation.
-        validation_start: Input to the create_splits operation.
-        test_start: Input to the create_splits operation.
-        test_end: Input to the create_splits operation.
+        df (pd.DataFrame): Validated candidate dataset.
+        validation_start (str): First decision date of the validation set.
+        test_start (str): First decision date of the test set.
+        test_end (str): End of the test set (exclusive).
 
     Returns:
-        Computed result or status for the caller.
+        tuple: ``(train_v, valid, train_t, test)`` with the training data
+            before validation, the validation set, the training data before
+            the test and the test set.
     """
     v, t, e = (
         pd.Timestamp(value).normalize()
@@ -807,16 +843,20 @@ def fit_and_forecast(
     phase: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
 
-    """Fit and forecast on the supplied research sample.
+    """Fit all nine models and score their hedge decisions.
+
+    Each model is fitted on ``train`` and predicts ``evaluation``. The
+    benchmark policies are evaluated as well.
 
     Args:
-        train: Input to the fit_and_forecast operation.
-        evaluation: Input to the fit_and_forecast operation.
-        seed: Input to the fit_and_forecast operation.
-        phase: Input to the fit_and_forecast operation.
+        train (pd.DataFrame): Training candidates.
+        evaluation (pd.DataFrame): Candidates to predict and score.
+        seed (int): Random seed for the tree-based models.
+        phase (str): "Validation" or "Test".
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pd.DataFrame, pd.DataFrame]: Candidate-level forecasts and
+            date-level decisions for all models and benchmark policies.
     """
     forecasts = []
     decisions = [
@@ -891,13 +931,16 @@ def summarize(
     decisions: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    """Perform the summarize operation for this research workflow.
+    """Summarise the decisions per phase and model.
 
     Args:
-        decisions: Input to the summarize operation.
+        decisions (pd.DataFrame): Date-level decisions from
+            ``fit_and_forecast``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Number of dates, mean and median realised
+            improvement, mean regret and number of hedged decisions, sorted
+            by phase and mean realised improvement.
     """
     summary = decisions.groupby(
         ["Phase", "Model"],
@@ -938,7 +981,15 @@ def summarize(
 
 def main():
 
-    """Run the module entry point and its workflow.
+    """Train and evaluate the nine models from the command line.
+
+    Loads the candidate dataset, creates the chronological splits, fits the
+    models for the validation and test phases, and saves predictions,
+    decisions, a summary and the experiment settings to the output
+    directory. Results and cautions are printed.
+
+    Returns:
+        None: Writes the output files and prints the results.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
