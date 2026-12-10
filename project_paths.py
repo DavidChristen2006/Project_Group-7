@@ -2,6 +2,11 @@
 
 Data files are intentionally excluded from source control. Downloaded users
 should place them under ``data/``; execution never depends on shell CWD.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

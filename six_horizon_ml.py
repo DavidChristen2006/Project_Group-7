@@ -7,6 +7,11 @@ unhedged; a decision rule then picks one strategy or No Hedge per opportunity.
 Models are selected on chronological validation data, the held-out test
 results are exploratory. ``render_recommendation`` shows the recommendation for
 a live stock snapshot in Streamlit. Research only; no orders are placed.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations
