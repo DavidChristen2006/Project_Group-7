@@ -1,6 +1,11 @@
-"""ml/risk_return_recommender.py: hedge research implementation.
+"""Risk-return hedge recommender evaluated on walk-forward predictions.
 
-Functions are documented at their point of definition.
+For each decision date, horizon and model, the hedge candidates (including
+"No Hedge") are filtered by a predicted maximum-drawdown limit, and the
+feasible candidate with the highest predicted improvement is selected.
+Realized outcomes are used only for evaluation.
+
+Run with --evaluation-dir, --dataset and optionally --max-drawdown.
 Historical outputs are research estimates, not executable orders.
 
 AI use:
@@ -29,13 +34,13 @@ KEY_COLUMNS = [
 
 
 def resolve_path(path):
-    """Perform the resolve path operation for this research workflow.
+    """Resolve a path against the project root if it is relative.
 
     Args:
-        path: Input to the resolve_path operation.
+        path: Absolute or project-relative path.
 
     Returns:
-        Computed result or status for the caller.
+        pathlib.Path: The absolute path.
     """
     path = Path(path)
     return path if path.is_absolute() else PROJECT_ROOT / path
@@ -44,12 +49,22 @@ def resolve_path(path):
 def load_data(evaluation_dir, dataset_path):
     """Load data from stored research artifacts.
 
+    Reads the walk-forward predictions and the historical dataset, validates
+    columns, types, duplicates and dates, and extracts one unhedged outcome per
+    decision date and horizon.
+
     Args:
-        evaluation_dir: Input to the load_data operation.
-        dataset_path: Input to the load_data operation.
+        evaluation_dir: Folder containing walk_forward_predictions.parquet.
+        dataset_path: Path of the historical candidate dataset (parquet).
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pandas.DataFrame, pandas.DataFrame]: The predictions and the
+        unhedged outcomes (outcome date and maximum drawdown).
+
+    Raises:
+        ValueError: If columns are missing, predictions are empty, non-finite
+            or duplicated, unhedged outcomes conflict or are invalid, or an
+            outcome date does not follow its decision date.
     """
     predictions = pd.read_parquet(
         evaluation_dir / "walk_forward_predictions.parquet"
@@ -146,15 +161,21 @@ def historical_no_hedge_forecast(
     decision_date,
     horizon,
 ):
-    """Perform the historical no hedge forecast operation for this research workflow.
+    """Forecast the no-hedge maximum drawdown from earlier completed outcomes.
+
+    Uses only outcomes whose outcome date lies strictly before the decision
+    date, so no future information enters the forecast.
 
     Args:
-        unhedged: Input to the historical_no_hedge_forecast operation.
-        decision_date: Input to the historical_no_hedge_forecast operation.
-        horizon: Input to the historical_no_hedge_forecast operation.
+        unhedged: Unhedged outcomes with horizon, outcome date and drawdown.
+        decision_date: Decision date (pandas Timestamp) of the forecast.
+        horizon: Hedge horizon in days.
 
     Returns:
-        Computed result or status for the caller.
+        float: Mean unhedged maximum drawdown of the completed history.
+
+    Raises:
+        ValueError: If no completed history exists before the decision date.
     """
     history = unhedged.loc[
         (unhedged["Hedge Horizon Days"] == horizon)
@@ -177,15 +198,27 @@ def evaluate_policy(
     unhedged,
     maximum_drawdown,
 ):
-    """Perform the evaluate policy operation for this research workflow.
+    """Evaluate the drawdown-constrained recommendation policy.
+
+    For each decision date, horizon and model, candidates whose predicted
+    maximum drawdown respects the limit are feasible. The one with the highest
+    predicted improvement (ties: less severe predicted drawdown) is selected;
+    if none is feasible, no strategy is chosen. Actual outcomes are recorded
+    only for evaluation.
 
     Args:
-        predictions: Input to the evaluate_policy operation.
-        unhedged: Input to the evaluate_policy operation.
-        maximum_drawdown: Input to the evaluate_policy operation.
+        predictions: Walk-forward predictions with Predicted and Actual values.
+        unhedged: Unhedged outcomes from load_data.
+        maximum_drawdown: Maximum tolerated drawdown magnitude (for example 0.10).
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: One row per decision, horizon and model with status,
+        selected strategy, predicted and actual improvement and drawdown, and
+        whether the realized drawdown violated the limit.
+
+    Raises:
+        ValueError: If targets, strategies or outcomes are missing or
+            inconsistent.
     """
     records = []
 
@@ -376,13 +409,15 @@ def evaluate_policy(
 
 
 def summarize_results(results):
-    """Perform the summarize results operation for this research workflow.
+    """Summarize the policy results by model.
 
     Args:
-        results: Input to the summarize_results operation.
+        results: Policy evaluation table from evaluate_policy.
 
     Returns:
-        Computed result or status for the caller.
+        pandas.DataFrame: Per model, the number of decisions and feasible
+        decisions, plus mean actual improvement, mean actual drawdown and
+        realized violation rate (the last three multiplied by 100).
     """
     summary = (
         results.groupby("Model")
