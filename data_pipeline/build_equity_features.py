@@ -1,4 +1,3 @@
-
 """Build a point-in-time S&P 500 equity risk-feature panel from local adjusted prices.
 
 No market-data API calls, forward fills, future labels, or cross-RIC substitutions.
@@ -28,14 +27,17 @@ ANNUALIZATION = 252
 
 
 def parse_bool(values: pd.Series, name: str) -> pd.Series:
-    """Perform the parse bool operation for this research workflow.
+    """Convert a column of flag text to booleans.
+
+    Accepts "true", "false", "1" and "0" in any letter case. Raises
+    ``ValueError`` if a value is missing or not recognised.
 
     Args:
-        values: Input to the parse_bool operation.
-        name: Input to the parse_bool operation.
+        values (pd.Series): Column with the flags.
+        name (str): Column name, used in the error message.
 
     Returns:
-        Computed result or status for the caller.
+        pd.Series: Boolean values.
     """
     parsed = (
         values.astype("string")
@@ -49,13 +51,21 @@ def parse_bool(values: pd.Series, name: str) -> pd.Series:
 
 
 def load_membership(path: Path) -> pd.DataFrame:
-    """Load membership from stored research artifacts.
+    """Load the membership grid and keep the candidate index members.
+
+    Reads the Parquet file and checks columns, dates, blank RICs and
+    duplicate date/RIC keys. The flag columns are converted to booleans and
+    only rows of candidate index members are kept.
 
     Args:
-        path: Input to the load_membership operation.
+        path (Path): Parquet file with the membership grid.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Candidate members sorted by RIC and decision date.
+
+    Raises:
+        FileNotFoundError: If the file is missing.
+        ValueError: If columns or values are invalid or no member remains.
     """
     if not path.is_file():
         raise FileNotFoundError(f"Membership grid not found: {path}")
@@ -108,13 +118,21 @@ def load_membership(path: Path) -> pd.DataFrame:
 
 
 def index_price_files(series_root: Path) -> dict[str, Path]:
-    """Perform the index price files operation for this research workflow.
+    """Find the adjusted price files and index them by RIC hash.
+
+    Searches ``series_root`` for adjusted histories of the configured date
+    window. The last eight characters of the folder name are the hash that
+    identifies the RIC.
 
     Args:
-        series_root: Input to the index_price_files operation.
+        series_root (Path): Folder with the collected price series.
 
     Returns:
-        Computed result or status for the caller.
+        dict[str, Path]: Hash mapped to the price file.
+
+    Raises:
+        FileNotFoundError: If the folder or the files are missing.
+        ValueError: If two files share the same hash.
     """
     if not series_root.is_dir():
         raise FileNotFoundError(
@@ -150,14 +168,23 @@ def load_prices(
     files_by_hash: dict[str, Path],
 ) -> pd.DataFrame:
 
-    """Load prices from stored research artifacts.
+    """Load the adjusted price series of one RIC.
+
+    The file is found through the first eight characters of the SHA-256
+    hash of the RIC. The function checks columns, RIC, adjustment mode and
+    dates. Closes that are invalid or not positive are set to NaN.
 
     Args:
-        ric: Input to the load_prices operation.
-        files_by_hash: Input to the load_prices operation.
+        ric (str): RIC of the instrument.
+        files_by_hash (dict[str, Path]): Output of ``index_price_files``.
 
     Returns:
-        Computed result or status for the caller.
+        pd.DataFrame: Prices sorted by date, indexed by ``Date``, with the
+            column ``Close``.
+
+    Raises:
+        FileNotFoundError: If no file exists for the RIC.
+        ValueError: If columns, RIC, mode or dates are invalid.
     """
     suffix = hashlib.sha256(
         ric.encode("utf-8")
@@ -228,15 +255,23 @@ def calculate_window(
     horizon: int,
 ) -> dict[str, float]:
 
-    """Calculate window using the available data.
+    """Calculate the risk features of one lookback window.
+
+    Features are momentum, annualised realised volatility, downside
+    deviation, maximum drawdown, daily 95 % value at risk and expected
+    shortfall. For the 63 and 252 day windows, beta, correlation and excess
+    momentum relative to the benchmark are added. Feature names end with
+    the window, e.g. ``_21d``. Beta and correlation are NaN if the variance
+    is too small.
 
     Args:
-        prices: Input to the calculate_window operation.
-        benchmark: Input to the calculate_window operation.
-        horizon: Input to the calculate_window operation.
+        prices (np.ndarray): Stock closes of the window, ``horizon + 1``
+            values.
+        benchmark (np.ndarray): Benchmark closes on the same dates.
+        horizon (int): Window length in trading sessions.
 
     Returns:
-        Computed result or status for the caller.
+        dict[str, float]: Feature name mapped to its value.
     """
     returns = prices[1:] / prices[:-1] - 1.0
 
@@ -324,14 +359,27 @@ def build_panel(
     files_by_hash: dict[str, Path],
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
-    """Construct panel from the supplied inputs.
+    """Build the point-in-time feature panel for all members and dates.
+
+    For every member and decision date, only closes strictly before the
+    decision date are used, aligned to the SPY.P trading calendar. Features
+    are calculated for each horizon with a complete window, and flags show
+    whether the price is recent, the history is complete and the membership
+    is verified. Large daily moves and price-history quality are recorded
+    separately.
 
     Args:
-        members: Input to the build_panel operation.
-        files_by_hash: Input to the build_panel operation.
+        members (pd.DataFrame): Output of ``load_membership``.
+        files_by_hash (dict[str, Path]): Output of ``index_price_files``.
 
     Returns:
-        Computed result or status for the caller.
+        tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: The feature panel,
+            the large adjusted daily moves and the history quality per RIC.
+
+    Raises:
+        ValueError: If the benchmark history is invalid or too short.
+        AssertionError: If keys are duplicated or a price on or after the
+            decision date was used.
     """
     spy = load_prices(
         BENCHMARK_RIC,
@@ -655,7 +703,17 @@ def build_panel(
 
 def main() -> None:
 
-    """Run the module entry point and its workflow.
+    """Build the equity feature panel and save it with its reports.
+
+    Loads the membership grid, builds the features and writes the panel as a
+    Parquet file together with coverage, anomaly, quality and
+    incomplete-candidate reports to
+    ``data/processed/research_features/equity_features_v1``. The command-line
+    options are ``--project-root`` and ``--limit`` (process only the first N
+    RICs into a pilot folder).
+
+    Returns:
+        None: Writes the output files and prints a summary.
     """
     parser = argparse.ArgumentParser(
         description=__doc__
