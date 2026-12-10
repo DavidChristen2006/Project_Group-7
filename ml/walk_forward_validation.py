@@ -7,6 +7,11 @@ and gradient boosting predictions for each configured target.
 
 Report prediction accuracy and strategy-selection quality, and save
 prediction records, recommendation evaluations, and fold statistics.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from pathlib import Path
