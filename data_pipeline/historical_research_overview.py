@@ -3,6 +3,11 @@
 This page only reads local research outputs. It never trains a model,
 queries LSEG, changes model selection, or makes a current recommendation.
 Full validation and decision audits remain on separate research pages.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

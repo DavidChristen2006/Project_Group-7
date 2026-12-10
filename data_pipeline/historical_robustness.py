@@ -13,6 +13,11 @@ No new LSEG requests, model training, or option backtesting.
 
 Non-overlapping phases are separate sensitivity checks.
 Do not pool the phases as independent experiments.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

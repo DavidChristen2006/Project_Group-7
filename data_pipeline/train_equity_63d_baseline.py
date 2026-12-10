@@ -4,6 +4,11 @@
 Input: local point-in-time equity feature and forward-outcome Parquet files.
 Output: validation metrics, one-time held-out tests, and fitted models.
 No LSEG requests. No modification to input files.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

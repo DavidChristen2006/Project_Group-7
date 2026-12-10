@@ -5,6 +5,11 @@ The caller must already have an open LSEG session.
 
 Uses TR.DELTA. Missing or invalid Greeks are rejected
 rather than replaced with assumed values.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

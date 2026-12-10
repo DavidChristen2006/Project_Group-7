@@ -2,6 +2,11 @@
 """Build a point-in-time S&P 500 equity risk-feature panel from local adjusted prices.
 
 No market-data API calls, forward fills, future labels, or cross-RIC substitutions.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

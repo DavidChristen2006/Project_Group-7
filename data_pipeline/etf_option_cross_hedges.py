@@ -4,6 +4,11 @@
 The caller must open the LSEG session before retrieval.
 Stock and ETF shocks remain separate to preserve basis risk.
 Research only; option Greeks and contract deliverables unverified.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from __future__ import annotations

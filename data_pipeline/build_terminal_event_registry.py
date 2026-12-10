@@ -7,6 +7,11 @@ This script:
 - Distinguishes known transaction terms from unresolved payoffs.
 - Does not modify historical prices, features, or outcome labels.
 - Refuses to overwrite previously generated output files.
+
+AI use:
+    Generative AI (ChatGPT, Claude) was used in developing this code and its documentation.
+    Tools, Extent and the team's own contribution are described in
+    detail in docs/DECLARATION_of_AI_Use.txt.
 """
 
 from pathlib import Path
